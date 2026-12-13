@@ -99,11 +99,17 @@ input {
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
 }
 
-.group-card { min-height: 8.5rem; display: flex; flex-direction: column; gap: var(--space-1); }
+/* Tall enough for name, course, free places, the Join button and its message line, so placeholders match real cards. */
+.group-card { min-height: 13rem; display: flex; flex-direction: column; gap: var(--space-1); }
 .group-card p { margin: 0; }
 .group-card__course { color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.02em; }
 .group-card__free { margin-top: auto !important; font-weight: 600; }
 .group-card__free--full { color: var(--color-error); }
+.group-card__join { margin-top: var(--space-2); }
+.group-card__join--done:disabled { opacity: 1; cursor: default; background: var(--color-muted); }
+/* Reserves one line for the join message, so success does not push the card taller. */
+.group-card__feedback { min-height: 1.5em; font-size: var(--text-sm); }
+.group-card__done { font-weight: 600; }
 
 .group-card--placeholder {
   background: linear-gradient(90deg, #eceff3 25%, #f5f7fa 50%, #eceff3 75%);

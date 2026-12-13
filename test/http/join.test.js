@@ -68,7 +68,7 @@ test('AC-14 a student who joins an active group with free places gets 201 "You j
   assert.equal(await totalRows(), totalBefore + 1, 'exactly one new row');
 });
 
-test('AC-15 a student who joins a group with no free places gets 409 "Group Full" and no new row', async () => {
+test('AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row', async () => {
   const id = await groupId('Linear algebra duo');
   const totalBefore = await totalRows();
 
@@ -80,7 +80,7 @@ test('AC-15 a student who joins a group with no free places gets 409 "Group Full
   assert.equal(await totalRows(), totalBefore);
 });
 
-test('AC-15 two students who join at the same time for the last free place: one gets in, the other gets 409 "Group Full"', async () => {
+test('AC-15 AC-2 two students who join at the same time for the last free place: one gets in, the other gets 409 "Group Full"', async () => {
   // Its own group, set up here, so the test does not depend on the seed: limit 2, one member, one free place.
   const { rows } = await pool.query(
     "INSERT INTO groups (name, course_code, max_members, status, owner_id) VALUES ('Race test group', 'TST100', 2, 'active', $1) RETURNING id",
@@ -99,7 +99,7 @@ test('AC-15 two students who join at the same time for the last free place: one 
   assert.equal(count[0].n, 2, 'the group is exactly full, not over its limit');
 });
 
-test('AC-16 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row', async () => {
+test('AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row', async () => {
   const id = await groupId('Algorithms exam prep');
   assert.equal(await rowsFor(id, userIds.boris), 1, 'Boris is a seeded member');
   const totalBefore = await totalRows();

@@ -66,7 +66,14 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Step 3 (data layer + service): service tests 18/18 pass with 100% lines, branches and functions on src/services/; npm test 26 pass, with only the 6 HTTP join tests failing until the route exists. I checked in src/data/groups.js that inGroupTransaction locks the group row with SELECT ... FOR UPDATE inside BEGIN/COMMIT, rolls back on error and always releases the connection, and that all its SQL is parameterized. I checked that listActiveGroups was kept when the service file was rewritten. Committed with test/services/join.test.js.
   - Step 4 (route): POST /api/groups/:id/join behind requireApiAuth; the user comes from the session; JoinError codes map to 404/409/409; a digits-only id check comes first; any other error goes to the 500 handler. npm test 32/32. Committed with test/http/join.test.js.
   - Step 5 (Join button): Join per card with pending, success, refused, 401 and network states, all text via textContent; npm test 32/32. Committed.
-- Delegated:
+- Delegated: Claude Code (Opus 5.5) read SPEC.md and AGENTS.md and wrote the plan. After review it worked one step per turn, stopping after each for me to test, read the diff and commit:
+  - Step 1: added Carla to `scripts/seed.js`.
+  - Step 2: wrote the failing tests first, `test/services/join.test.js` (11 unit tests, fake store) and `test/http/join.test.js` (6 tests that count rows in `memberships`, including the race on a one-place group the test sets up itself), and ran them to show 17 failing for the expected reasons.
+  - Step 3: `inGroupTransaction` in `src/data/groups.js`, and `joinGroup` and `JoinError` in `src/services/groups.js`, plus the id range check I asked for.
+  - Step 4: the route in `src/routes/groups.js`, plus the digits-only id check I asked for.
+  - Step 5: the Join button and its states in `public/groups.js` and `public/styles.css`.
+  - Step 6: the Traceability rows for AC-2, AC-4 and AC-14 to AC-18 in SPEC.md, and this entry.
+  - It ran npm test, npm run coverage and the checks itself; I ran the tests again, read every diff, checked the database in psql and the screen in the browser, and made every commit. It did not touch "Spec vs result", dependencies, migrations or CI.
 - Went wrong:
   - The first always-ask test failed: the session was in auto mode, so Claude installed dayjs without asking. I uninstalled it, left auto mode, and re-ran the test in a fresh session, where Claude asked before npm install and I said no.
   - A gap the tests missed, found by the agent after step 3: a group id above the Postgres integer range (2147483647) passed the service's check and would have given a 500. The agent proposed handling it in the route; I had it put in the service instead, so the future MCP join_group gets the same "Group not found". Fixed in its own commit, with 2147483648 added to the AC-17 unit test.

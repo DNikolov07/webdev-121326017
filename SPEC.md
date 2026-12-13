@@ -89,15 +89,17 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 | Criterion | Test |
 | --- | --- |
 | AC-1 |  |
-| AC-10 | `test/http/auth.test.js` · "AC-10 a visitor who opens /groups without signing in lands on /login"; `test/http/groups.test.js` · "the list API refuses a visitor who is not signed in with a 401" |
+| AC-2 | Proved at slice level by AC-15: `test/http/join.test.js` · "AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row" and "AC-15 AC-2 two students who join at the same time for the last free place…"; `test/services/join.test.js` · two "AC-15 AC-2 …" unit tests |
+| AC-4 | Proved at slice level by AC-16: `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests |
+| AC-10 | `test/http/auth.test.js` · "AC-10 a visitor who opens /groups without signing in lands on /login"; `test/http/groups.test.js` · "AC-10 the list API refuses a visitor who is not signed in with a 401" |
 | AC-11 | `test/http/groups.test.js` · "AC-11 after signing in with a seeded account, /groups shows the seeded active groups…"; `test/services/groups.test.js` · three "AC-11 …" unit tests |
 | AC-12 | `test/http/groups.test.js` · "AC-12 deleting one group row in the database and reloading removes that group from the list" |
 | AC-13 | `test/http/auth.test.js` · two "AC-13 …" tests (wrong password, unknown e-mail: 401, message, no cookie); `test/services/auth.test.js` · three "AC-13 …" unit tests |
-| AC-14 |  |
-| AC-15 |  |
-| AC-16 |  |
-| AC-17 |  |
-| AC-18 |  |
+| AC-14 | `test/http/join.test.js` · "AC-14 a student who joins an active group with free places gets 201 "You joined this group", one free place less, and one new row"; `test/services/join.test.js` · three "AC-14 …" unit tests (joins with one place less, last place leaves zero, a database error is passed on) |
+| AC-15 | `test/http/join.test.js` · "AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row" and "AC-15 AC-2 two students who join at the same time for the last free place: one gets in, the other gets 409 "Group Full""; `test/services/join.test.js` · two "AC-15 AC-2 …" unit tests (full, over its limit) |
+| AC-16 | `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests (member, member of a full group, duplicate-key error) |
+| AC-17 | `test/http/join.test.js` · "AC-17 joining a closed group, a group id that does not exist, a malformed id or one too large for the database gets 404 "Group not found" and no row"; `test/services/join.test.js` · three "AC-17 …" unit tests (closed, missing, not a positive whole number up to 2147483647) |
+| AC-18 | `test/http/join.test.js` · "AC-18 a visitor who is not signed in and sends a join request gets 401 and no row" |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

@@ -52,7 +52,7 @@ test('AC-14 a database error while adding is passed on, not reported as a refusa
   await assert.rejects(joinGroup({ groups }, { userId: 1, groupId: 2 }), boom);
 });
 
-test('AC-15 a full group is refused with "Group Full" and nobody is added', async () => {
+test('AC-15 AC-2 a full group is refused with "Group Full" and nobody is added', async () => {
   const groups = fakeGroups({ group: active({ maxMembers: 2 }), members: [1, 2] });
   const err = await refusal(joinGroup({ groups }, { userId: 3, groupId: 2 }));
   assert.equal(err.code, 'full');
@@ -60,13 +60,13 @@ test('AC-15 a full group is refused with "Group Full" and nobody is added', asyn
   assert.deepEqual(groups.added, []);
 });
 
-test('AC-15 a group over its limit is refused as full', async () => {
+test('AC-15 AC-2 a group over its limit is refused as full', async () => {
   const groups = fakeGroups({ group: active({ maxMembers: 2 }), members: [1, 2, 4] });
   const err = await refusal(joinGroup({ groups }, { userId: 3, groupId: 2 }));
   assert.equal(err.code, 'full');
 });
 
-test('AC-16 a member who joins again is refused with "You are already in this group" and nobody is added', async () => {
+test('AC-16 AC-4 a member who joins again is refused with "You are already in this group" and nobody is added', async () => {
   const groups = fakeGroups({ group: active(), members: [1] });
   const err = await refusal(joinGroup({ groups }, { userId: 1, groupId: 2 }));
   assert.equal(err.code, 'already_member');
@@ -74,13 +74,13 @@ test('AC-16 a member who joins again is refused with "You are already in this gr
   assert.deepEqual(groups.added, []);
 });
 
-test('AC-16 a member of a full group is told they are already in it, not that it is full', async () => {
+test('AC-16 AC-4 a member of a full group is told they are already in it, not that it is full', async () => {
   const groups = fakeGroups({ group: active({ maxMembers: 2 }), members: [1, 2] });
   const err = await refusal(joinGroup({ groups }, { userId: 1, groupId: 2 }));
   assert.equal(err.code, 'already_member');
 });
 
-test('AC-16 a duplicate-key error from the database is reported as already a member', async () => {
+test('AC-16 AC-4 a duplicate-key error from the database is reported as already a member', async () => {
   const duplicate = Object.assign(new Error('duplicate key value'), { code: '23505' });
   const groups = fakeGroups({ group: active(), addError: duplicate });
   const err = await refusal(joinGroup({ groups }, { userId: 1, groupId: 2 }));

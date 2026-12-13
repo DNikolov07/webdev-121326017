@@ -67,7 +67,7 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Step 4 (route): POST /api/groups/:id/join behind requireApiAuth; the user comes from the session; JoinError codes map to 404/409/409; a digits-only id check comes first; any other error goes to the 500 handler. npm test 32/32. Committed with test/http/join.test.js.
   - Step 5 (Join button): Join per card with pending, success, refused, 401 and network states, all text via textContent; npm test 32/32. Committed.
   - Proving the tests bite: I commented out the three rule lines in joinGroup (not found, already a member, full); npm test showed 9 failures naming AC-15, AC-16 and AC-17. git restore put the rule back and the suite passed again (32/32). CI on GitHub: test job green.
-    - Status codes by hand (curl, two users from the seed): Ana joining "Databases weekly" gave 201 with freePlaces 2; Carla joining the full "Linear algebra duo" gave 409 "Group Full"; no cookie gave 401; Ana joining again gave 409 "You are already in this group"; Carla joining the closed group gave 404 "Group not found". No 403: slice 2 has no owner-only action. The owner-only rule (only the group owner schedules, reschedules or cancels a session, others get 403) is planned for the sessions slice.
+- Status codes by hand (curl, two users from the seed): Ana joining "Databases weekly" gave 201 with freePlaces 2; Carla joining the full "Linear algebra duo" gave 409 "Group Full"; no cookie gave 401; Ana joining again gave 409 "You are already in this group"; Carla joining the closed group gave 404 "Group not found". No 403: slice 2 has no owner-only action. The owner-only rule (only the group owner schedules, reschedules or cancels a session, others get 403) is planned for the sessions slice.
 - Delegated: Claude Code (Opus 5.5) read SPEC.md and AGENTS.md and wrote the plan. After review it worked one step per turn, stopping after each for me to test, read the diff and commit:
   - Step 1: added Carla to `scripts/seed.js`.
   - Step 2: wrote the failing tests first, `test/services/join.test.js` (11 unit tests, fake store) and `test/http/join.test.js` (6 tests that count rows in `memberships`, including the race on a one-place group the test sets up itself), and ran them to show 17 failing for the expected reasons.
@@ -79,7 +79,7 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Went wrong:
   - The first always-ask test failed: the session was in auto mode, so Claude installed dayjs without asking. I uninstalled it, left auto mode, and re-ran the test in a fresh session, where Claude asked before npm install and I said no.
   - A gap the tests missed, found by the agent after step 3: a group id above the Postgres integer range (2147483647) passed the service's check and would have given a 500. The agent proposed handling it in the route; I had it put in the service instead, so the future MCP join_group gets the same "Group not found". Fixed in its own commit, with 2147483648 added to the AC-17 unit test.
-- Changed by hand:
+- Changed by hand: I wrote the slice 2 criteria (AC-14 to AC-18) in SPEC.md, the four new always-ask items in AGENTS.md, the autonomy line and checkpoints in this entry, the checkpoint results, and the architecture note in SPEC.md. I wrote no app code by hand: every code change came from the agent after I reviewed it. To prove the tests bite, I commented out the three rule lines in joinGroup and put them back with git restore. I split the commits by step, and amended the id-range commit so it includes its test.
 - Changed in review: the plan already kept the rule in the service, used 401 from requireApiAuth with no 403, and added no dependencies or migration. I changed three things: the agent must not write the Spec vs result note (that is mine); the AC-2 and AC-4 traceability rows also get the new tests; the race test sets up its own one-place group on the test database instead of relying on seed data.
 - Plan (approved after review):
   - Migration: none. `memberships` already has PRIMARY KEY (group_id, user_id), which backs AC-16. No dependencies (dayjs stays uninstalled).
@@ -92,3 +92,29 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Tests: test/services/join.test.js (AC-14 to AC-17, fake store, 100% service coverage); test/http/join.test.js (AC-14 to AC-18 on the test DB, counting rows in memberships, including two simultaneous joins for the last place in a group the test creates itself).
   - Steps, each tested and committed by me: 1 seed Carla · 2 failing tests (checkpoint 2) · 3 data + service · 4 route (checkpoint 3, psql) · 5 Join button (checkpoint 4, browser) · 6 Traceability and log.
   - Out of scope: MCP join_group (AC-9), leaving a group (AC-7), showing "already joined" on load.
+## What the agent did that I did not ask for
+Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
+- Changed slice 1 code while building slice 2: the free-places calculation in `src/services/groups.js` became a shared `freePlaces` helper used by `listActiveGroups` too, and `public/groups.js` got a `showFreePlaces` helper used by the list. Kept: behaviour is the same and the AC-11 tests still pass.
+- Made every group card taller (`min-height` 8.5rem → 13rem in `public/styles.css`), which also changes the slice 1 list and its loading placeholders. Kept: it makes room for the Join button and the message line.
+- Wrote more unit tests than the plan listed: a database error is passed on and not reported as a refusal, the last place leaves zero, a group over its limit counts as full, and a member of a full group is told they are already in it. Kept: each tests a real case.
+- Added accessibility details I had not asked for: an id on each group name and `aria-describedby` on its Join button, and `aria-busy` while joining. Kept.
+- First styled the card message with a negative margin and `!important`, then replaced it on its own with a `group-card__feedback` wrapper. Kept the second version.
+- Updated the header comments of `src/routes/groups.js` and `public/groups.js`. Kept.
+- Saved a memory note in its own Claude settings (outside the repository) to work one step per turn and leave testing, commits and "Spec vs result" to me. Kept; nothing in the repository.
+- In auto mode, before I tightened the setup, it installed `dayjs` without asking. Removed (`npm uninstall dayjs`); `package.json` has no new dependency.
+- Not done, as asked: no migration, no CI change in slice 2, no change to any test's assertions (only the titles got AC-2 and AC-4), and "Spec vs result" untouched.
+- Added an empty line before "## Always ask before" in AGENTS.md. Harmless; kept.
+- Left AGENT_LOG.md without a final newline. Cosmetic; fixed by hand.
+
+## 2026-12-14 · Slice 3: MCP tools open_groups and join_group (AC-9, AC-19 to AC-22)
+- Goal: Make the project's MCP server a second front door to the same rules: `open_groups` calls `listActiveGroups` and `join_group` calls `joinGroup`, acting as the user who owns `MCP_TOKEN`. Nothing else.
+- Autonomy: Claude Code in "ask before edits" mode, never auto mode. It may read any file and run `npm test`, `npm run coverage`, `node checks/*.mjs` and `node mcp-server/check.mjs` without asking. It must ask before every file write, every other command, and everything on the "Always ask before" list in AGENTS.md (adding an MCP tool and any migration are on it). It never commits or pushes: I make every commit myself.
+- Checkpoints (the agent stops and waits for me at each):
+  1. After the plan, before any code.
+  2. After the failing tests for AC-9 and AC-19 to AC-22 are written, before any code that makes them pass.
+  3. After the token check and the two tools pass the tests: I check with `grep` that `mcp-server/` contains no SQL and imports `src/services/`, and run `node mcp-server/check.mjs -- npm run --silent mcp`.
+  4. After it works end to end: I call `join_group` through the MCP server with a real token and check the row in `memberships` with psql, and the same refusal messages as the API.
+- Results per step:
+- Delegated:
+- Went wrong:
+- Changed by hand:

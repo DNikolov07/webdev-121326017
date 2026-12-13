@@ -56,6 +56,18 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 ## Architecture
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,
      plus one place where your own code does not match this layering. -->
+One request, `POST /api/groups/2/join`, through every layer:
+
+1. `src/app.js` builds the app: express-session reads the `sid` cookie, then the groups router from `src/routes/groups.js` matches the method and path.
+2. `src/routes/requireAuth.js` (`requireApiAuth`) checks `req.session.userId`; with no session it answers 401 `{ error: "Please sign in first." }` and the handler never runs.
+3. `src/routes/groups.js` reads the request and holds no rule: it rejects an id that is not digits only with 404, then calls `joinGroup({ groups }, { userId: req.session.userId, groupId: Number(req.params.id) })`. The user always comes from the session, never from the request body. It turns the result into 201, a `JoinError` into 404 or 409 through `JOIN_STATUS`, and passes any other error to the 500 handler.
+4. `src/services/groups.js` (`joinGroup`) holds every rule and knows nothing about HTTP: a bad or out-of-range id, a missing or closed group → `not_found`; already a member → `already_member`; no free place → `full`. It decides all of this inside one transaction and returns `{ message: "You joined this group", group: { id, freePlaces } }`.
+5. `src/data/groups.js` (`inGroupTransaction`) is the only place SQL for groups is written: `BEGIN`, `SELECT … FOR UPDATE` on the group row so two joins for the last place take turns, the membership count and insert, then `COMMIT`, or `ROLLBACK` on error. The `PRIMARY KEY (group_id, user_id)` on `memberships` in `migrations/001_slice1.sql` rejects a double join even if the code had a bug (error 23505, reported as `already_member`).
+6. Back in the browser: `views/groups.html` is the page; `public/groups.js` renders each card (`card()`), and `join()` makes the REST call with `fetch('/api/groups/:id/join', { method: 'POST' })`. The state lives in the card's own elements: the button (Join, Joining…, Joined), the free-places line updated from `body.group.freePlaces`, and the message line (`role="status"` for success, `role="alert"` for a refusal). A 401 sends the browser to `/login`.
+
+The MCP server will enter at step 4, not step 3: the planned `join_group` tool calls the same `joinGroup`, so it gets the same rules and the same messages without going through HTTP.
+
+Where this code does not match its own layering: the check on the group id is split in two. The route refuses anything that is not digits only, and the service refuses a number below 1 or above the Postgres integer range. I left it this way on purpose: how the id is written in the URL (`0x2`, `1e1`) is an HTTP concern, while which numbers can name a group is a rule the future MCP tool needs too.
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example

@@ -118,13 +118,21 @@ function handle(msg) {
 
 const lines = readline.createInterface({ input: process.stdin });
 
-lines.on('line', async (line) => {
+// Replies still being worked on. stdin can close while a project tool is waiting for the database.
+const inFlight = new Set();
+
+lines.on('line', (line) => {
   console.error('got: ' + line);
-  const reply = await handle(JSON.parse(line));
-  if (reply) send(reply);
+  const work = Promise.resolve(handle(JSON.parse(line)))
+    .then((reply) => { if (reply) send(reply); })
+    .catch((err) => console.error('could not answer: ' + err.message))
+    .finally(() => inFlight.delete(work));
+  inFlight.add(work);
 });
 
-// When the client goes away, close the database connections so the process can exit.
-lines.on('close', () => {
-  if (pool) pool.end().catch(() => {});
+// When the client goes away, finish what it already asked for, then close the database
+// connections so the process can exit. Ending the pool first would fail those calls.
+lines.on('close', async () => {
+  await Promise.all(inFlight);
+  if (pool) await pool.end().catch(() => {});
 });

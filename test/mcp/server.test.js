@@ -4,6 +4,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { freshTestDatabase, testDatabaseUrl } = require('../helpers/db');
+const { createToken } = require('../../scripts/create-token');
 
 const SERVER = path.join(__dirname, '..', '..', 'mcp-server', 'server.js');
 
@@ -46,7 +48,18 @@ function startServer(extraEnv = {}) {
     child.once('exit', resolve);
     child.kill();
   });
-  return { send, request, stop, junk, child };
+  return { send, request, stop, replies, junk, child };
+}
+
+// Sends every message, closes stdin at once (as a pipe or a client that hangs up does), and collects the replies until the server exits.
+function runToEnd(extraEnv, messages) {
+  const server = startServer(extraEnv);
+  for (const msg of messages) server.send(msg);
+  server.child.stdin.end();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { server.child.kill(); reject(new Error('the server did not exit within 10s of stdin closing')); }, 10000);
+    server.child.once('exit', () => { clearTimeout(timer); resolve(server); });
+  }).then(() => server);
 }
 
 const initialize = (server) => server.request(1, 'initialize', {
@@ -99,5 +112,26 @@ test('AC-22 with a token but no database, join_group is refused with a readable 
 
   const list = await server.request(3, 'tools/list');
   assert.ok(Array.isArray(list.result.tools), 'still answering after the failed call');
+  assert.deepEqual(server.junk, [], 'nothing but protocol on stdout');
+});
+
+test('AC-20 a join_group sent just before the client closes stdin is still carried out and answered, and then the server exits', async (t) => {
+  const pool = await freshTestDatabase();
+  t.after(() => pool.end());
+  const { token, user } = await createToken(pool, 'carla@example.com');
+  const { rows } = await pool.query("SELECT id FROM groups WHERE name = 'Databases weekly'");
+  const groupId = rows[0].id;
+
+  const call = (id, name, args) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+  const server = await runToEnd({ DATABASE_URL: testDatabaseUrl(), MCP_TOKEN: token }, [
+    call(1, 'open_groups', { courseCode: 'CS305' }),
+    call(2, 'join_group', { groupId }),
+  ]);
+
+  const reply = (id) => server.replies.find((r) => r.id === id);
+  assert.equal(reply(1)?.result?.isError, false, `open_groups answered: ${JSON.stringify(reply(1))}`);
+  assert.equal(reply(2)?.result?.content?.[0]?.text, 'You joined this group', `join_group answered: ${JSON.stringify(reply(2))}`);
+  const { rows: count } = await pool.query('SELECT count(*)::int AS n FROM memberships WHERE group_id = $1 AND user_id = $2', [groupId, user.id]);
+  assert.equal(count[0].n, 1, 'exactly one row for Carla');
   assert.deepEqual(server.junk, [], 'nothing but protocol on stdout');
 });

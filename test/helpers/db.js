@@ -25,4 +25,4 @@ async function freshTestDatabase() {
   return pool;
 }
 
-module.exports = { freshTestDatabase };
+module.exports = { freshTestDatabase, testDatabaseUrl };

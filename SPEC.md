@@ -130,3 +130,14 @@ Where this code does not match its own layering: the check on the group id is sp
 - Reinterpreted: the plan put the pages in `public/`, but the agent moved them to `views/`, because anything in `public/` is served without sign-in and `/groups.html` would have bypassed AC-10. The free-places calculation also moved from the data layer to the service, where business rules belong.
 - Missed: the agent's first malformed-JSON test was a placeholder that always passed without calling the app. I rejected it and it was replaced with a real request that expects a 400 and no stack trace.
 - Changed in the spec: AC-10 now also covers `/api/groups`, because the list comes from that API and the old criterion only protected the page.
+
+Slice 2 (joining):
+- Passed: AC-14 to AC-18, by tests (17) and by hand in the browser, curl and psql. Commenting out the rule lines made 9 tests fail.
+- Missed: an id above the Postgres integer range gave a 500. Fixed in the service with a test. `0x2` and `1e1` passed `Number()`; the route now accepts digits only.
+- Changed in the spec: nothing.
+
+Slice 3 (MCP tools):
+- Passed: AC-9 and AC-19 to AC-22, by tests and by hand through the MCP server with a real token and psql.
+- Missed: a call sent just before the client closes stdin was answered "Could not reach the database right now". Fixed with a test.
+- Reinterpreted: `open_groups` needs a token too, like `/api/groups` needs a session.
+- Changed in the spec: `open_groups` "Who may call it" from "anyone" to "the token's owner".

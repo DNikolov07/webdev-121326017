@@ -92,7 +92,9 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Tests: test/services/join.test.js (AC-14 to AC-17, fake store, 100% service coverage); test/http/join.test.js (AC-14 to AC-18 on the test DB, counting rows in memberships, including two simultaneous joins for the last place in a group the test creates itself).
   - Steps, each tested and committed by me: 1 seed Carla · 2 failing tests (checkpoint 2) · 3 data + service · 4 route (checkpoint 3, psql) · 5 Join button (checkpoint 4, browser) · 6 Traceability and log.
   - Out of scope: MCP join_group (AC-9), leaving a group (AC-7), showing "already joined" on load.
+
 ## What the agent did that I did not ask for
+
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
 - Changed slice 1 code while building slice 2: the free-places calculation in `src/services/groups.js` became a shared `freePlaces` helper used by `listActiveGroups` too, and `public/groups.js` got a `showFreePlaces` helper used by the list. Kept: behaviour is the same and the AC-11 tests still pass.
 - Made every group card taller (`min-height` 8.5rem → 13rem in `public/styles.css`), which also changes the slice 1 list and its loading placeholders. Kept: it makes room for the Join button and the message line.
@@ -106,16 +108,38 @@ Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
 - Added an empty line before "## Always ask before" in AGENTS.md. Harmless; kept.
 - Left AGENT_LOG.md without a final newline. Cosmetic; fixed by hand.
 
+Slice 3 (MCP tools):
+- Updated the Commands section of AGENTS.md (the MCP server's environment variables and `npm run token`). It only adds commands and changes no rule. Kept.
+- Exported `testDatabaseUrl` from `test/helpers/db.js` and added `replies` and a `runToEnd` helper to `test/mcp/server.test.js` for the new test. Kept.
+- Made `server.js` close the database pool when stdin closes, so the process can exit. Kept; this is what later caused the stdin bug, now fixed and tested.
+- Ran its own end-to-end check on the test database, creating a token there. Kept: it found the stdin bug, and it never touched the dev database.
+- Saved a note in its own Claude settings to use file edits, not cat/heredoc or sed. Nothing in the repository.
+- Not done, as asked: no new dependencies, no CI change, no change to an existing test's expected status or message, and "Spec vs result" untouched.
+
 ## 2026-12-14 · Slice 3: MCP tools open_groups and join_group (AC-9, AC-19 to AC-22)
 - Goal: Make the project's MCP server a second front door to the same rules: `open_groups` calls `listActiveGroups` and `join_group` calls `joinGroup`, acting as the user who owns `MCP_TOKEN`. Nothing else.
 - Autonomy: Claude Code in "ask before edits" mode, never auto mode. It may read any file and run `npm test`, `npm run coverage`, `node checks/*.mjs` and `node mcp-server/check.mjs` without asking. It must ask before every file write, every other command, and everything on the "Always ask before" list in AGENTS.md (adding an MCP tool and any migration are on it). It never commits or pushes: I make every commit myself.
 - Checkpoints (the agent stops and waits for me at each):
   1. After the plan, before any code.
+     - Done: see "Changed in review". I approved the plan with manual approval of every edit, not auto mode.
   2. After the failing tests for AC-9 and AC-19 to AC-22 are written, before any code that makes them pass.
+     - Done: 50 tests, 33 pass, 17 fail for the right reasons: the course filter did not exist yet (AC-19 unit tests), `userIdForToken` did not exist (AC-22 unit tests), and `mcp-server/tools.js` did not exist (every test in `test/mcp/`). The old tests still passed. Decision: the course code matches regardless of case and surrounding spaces.
   3. After the token check and the two tools pass the tests: I check with `grep` that `mcp-server/` contains no SQL and imports `src/services/`, and run `node mcp-server/check.mjs -- npm run --silent mcp`.
+     - Done: `grep -rniE "\b(select|insert|update|delete)\b\s" mcp-server/` finds nothing. `tools.js` requires only `src/services/groups` and `src/services/tokens`; `server.js` requires `src/db` and the `src/data/` factories only to build the data layer it hands to the services, the same way `src/app.js` does for the routes. `check.mjs` 12/12 through `npm run --silent mcp`, and 12/12 with no `.env`, no database and no token, as CI runs it. npm test 50/50, services 100%, 98.53% overall.
   4. After it works end to end: I call `join_group` through the MCP server with a real token and check the row in `memberships` with psql, and the same refusal messages as the API.
+     - Done: with a new token for Carla on the dev database, `open_groups` CS305 listed "Databases weekly" with its free places; `join_group` gave "You joined this group"; the same call again "You are already in this group"; "Linear algebra duo" gave "Group Full"; the closed group "Group not found"; a bogus token "A valid MCP_TOKEN is required". psql: exactly one new row, Carla in "Databases weekly", and nothing from the refused calls. Before this, the agent's own run through a pipe found the stdin bug (see "Went wrong").
 - Results per step:
-- Delegated:
+  - Step 1 (token storage): migration `002_mcp_tokens.sql`, `src/data/tokens.js`, `newToken`/`hashToken` in `src/services/tokens.js`, and `npm run token -- <email>`. Only the SHA-256 hash is stored; the token is printed once. Committed.
+  - Step 2 (failing tests): `test/services/tokens.test.js` and `test/services/groups.test.js` additions, `test/mcp/tools.test.js`, `test/mcp/server.test.js`. 17 failing as expected (checkpoint 2). Committed with the code that makes them pass.
+  - Step 3 (services): course filter in `listActiveGroups` (case and spaces ignored; no course code keeps the old behaviour for `/api/groups`), `userIdForToken` and `TokenError`. 26/26 service tests, services 100%. Committed.
+  - Step 4 (MCP wiring): `mcp-server/tools.js` with `open_groups` and `join_group`, token checked first, refusals returned as `isError` with the service's own message, other errors logged to stderr only; `server.js` lists the tools, opens the database only on the first project-tool call and waits for async replies; the `mcp` script loads `.env`. 50/50, `check.mjs` 12/12 (checkpoint 3). Committed.
+  - Step 5 (end to end and docs): found and fixed the stdin bug with a test first; 51/51, services 100%, `check.mjs` 12/12. SPEC.md: `open_groups` "who may call it" is now "the token's owner"; Traceability rows for AC-9 and AC-19 to AC-22. `mcp-server/README.md` and `.env.example` explain how to make a token. Committed in two commits (fix, docs).
+- Delegated: Claude Code (Opus 5.5) wrote the plan, then worked one step per turn: the token table, data and service; the failing tests; the course filter and `userIdForToken`; `mcp-server/tools.js` and the server wiring; the stdin fix with its test; the SPEC, README and `.env.example` changes. It ran npm test, coverage, `check.mjs` and the course checks itself, and ran a first end-to-end check on the test database. I read every diff before approving it, ran all checks again myself, ran checkpoint 4 on the dev database, and made every commit.
 - Went wrong:
-- Changed by hand:
-- Changed in review: the plan kept the rules in the service, stored only a hash of the token, opened the database lazily so CI's mcp job still works, and added no dependencies. I decided that open_groups needs the token too, like /api/groups, and had the token files renamed (src/data/tokens.js, src/services/tokens.js, scripts/create-token.js) because checks/ex3.mjs treats every non-test file with "mcp" in its path as MCP code and would have flagged their SQL.
+  - The agent first wrote test files with cat/heredoc and sed. I refused and had it use its normal file edits.
+  - The token files were first named with "mcp" in the path (`src/data/mcpTokens.js`), which `checks/ex3.mjs` would have flagged as SQL in MCP code. Renamed before any commit.
+  - The agent's end-to-end run through a pipe showed that closing stdin ended the database pool while `join_group` was still running, so the reply was "Could not reach the database right now" instead of "You joined this group". The tests had missed it because they never close stdin early. The agent first added a failing test (`runToEnd` in `test/mcp/server.test.js`), then changed `server.js` to wait for calls still in progress before `pool.end()`.
+  - Screenshots I shared showed `MCP_TOKEN` from `.env`. I deleted every row in `mcp_tokens` with psql and made a new token. I now close `.env` before taking screenshots.
+  - Known limit, not fixed: a line that is not valid JSON still crashes the MCP server, as in Exercise 1.
+- Changed by hand: I wrote AC-19 to AC-22 in SPEC.md, the autonomy line and checkpoints of this entry, and the checkpoint results. I replaced the token in `.env`, deleted the old token rows, and ran checkpoint 4 myself. I wrote no app code by hand.
+- Changed in review: In review the agent pointed out that `mcp-server/server.js` requires `src/db` and `src/data/` to build the data layer; I kept it, because the tools themselves only call services and this is the same wiring `src/app.js` does for the routes.

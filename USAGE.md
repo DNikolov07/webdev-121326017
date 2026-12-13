@@ -11,3 +11,5 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-12-13 | Claude Code (claude-haiku-5-5) | 776 | 21 | | $0.0001 |
 | 2026-12-13 | Claude Code (claude-opus-5-5), slice 2 | 4 090 900 | 37 300 | | $2.26 |
 | 2026-12-13 | Claude Code (claude-haiku-5-5), slice 2 | 2 000 | 36 | | $0.0002 |
+| 2026-12-14 | Claude Code (claude-opus-5-5), slice 3 | 4 413 600 | 45 400 | | $2.66 |
+| 2026-12-14 | Claude Code (claude-haiku-5-5), slice 3 | 1 700 | 21 | | $0.0002 |

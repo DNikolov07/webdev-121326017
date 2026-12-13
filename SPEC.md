@@ -96,6 +96,12 @@ Where this code does not match its own layering: the check on the group id is sp
 - [AC-17] Joining a closed group, or a group id that does not exist, gets 404 and sees "Group not found", and no row is added.
 - [AC-18] A visitor who is not signed in and sends a join request gets 401, and no row is added.
 
+### Slice 3: MCP tools for open groups and joining
+- [AC-19] The MCP tool `open_groups`, called with a course code, returns only the active groups of that course with their free places, the same list `/api/groups` shows for that course, and no closed group.
+- [AC-20] The MCP tool `join_group`, called with the token of a signed-in student for an active group with free places, adds exactly one row to `memberships` for that student and returns "You joined this group".
+- [AC-21] The MCP tool `join_group` for a group the token's owner is already in returns "You are already in this group", and for a closed or missing group returns "Group not found", with no new row in either case.
+- [AC-22] An MCP call without a valid token is refused and changes nothing in `memberships`.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -112,6 +118,11 @@ Where this code does not match its own layering: the check on the group id is sp
 | AC-16 | `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests (member, member of a full group, duplicate-key error) |
 | AC-17 | `test/http/join.test.js` · "AC-17 joining a closed group, a group id that does not exist, a malformed id or one too large for the database gets 404 "Group not found" and no row"; `test/services/join.test.js` · three "AC-17 …" unit tests (closed, missing, not a positive whole number up to 2147483647) |
 | AC-18 | `test/http/join.test.js` · "AC-18 a visitor who is not signed in and sends a join request gets 401 and no row" |
+| AC-9 |  |
+| AC-19 |  |
+| AC-20 |  |
+| AC-21 |  |
+| AC-22 |  |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

@@ -104,7 +104,7 @@ test('AC-17 a group id that does not exist is refused with "Group not found"', a
 });
 
 test('AC-17 a group id that is not a positive whole number is refused without touching the store', async () => {
-  for (const groupId of [Number.NaN, 0, -1, 1.5, '2', undefined]) {
+  for (const groupId of [Number.NaN, 0, -1, 1.5, '2', undefined, 2147483648]) {
     const groups = fakeGroups({ group: active() });
     const err = await refusal(joinGroup({ groups }, { userId: 1, groupId }));
     assert.equal(err.code, 'not_found', `groupId ${String(groupId)}`);

@@ -17,6 +17,9 @@ class JoinError extends Error {
   }
 }
 
+// The largest id a Postgres integer column can hold. A larger id cannot name a group.
+const MAX_GROUP_ID = 2147483647;
+
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
 
@@ -45,7 +48,7 @@ async function listActiveGroups({ groups }) {
  * @throws {JoinError}
  */
 async function joinGroup({ groups }, { userId, groupId }) {
-  if (!Number.isInteger(groupId) || groupId < 1) throw new JoinError('not_found');
+  if (!Number.isInteger(groupId) || groupId < 1 || groupId > MAX_GROUP_ID) throw new JoinError('not_found');
 
   return groups.inGroupTransaction(groupId, async (tx) => {
     if (!tx.group || tx.group.status !== 'active') throw new JoinError('not_found');

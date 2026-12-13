@@ -46,7 +46,7 @@ Study groups
      A description shorter than 20 characters is not a description. -->
 | Tool | What it does | Who may call it |
 | `my_upcoming_sessions` | Lists the upcoming study sessions, with time and place, of every group the token's owner belongs to | the token's owner |
-| `open_groups` | Lists open groups for a given course that a student can still join | anyone |
+| `open_groups` | Lists open groups for a given course that a student can still join | the token's owner |
 | `join_group` | Adds the token's owner to an open group, refusing a group they are already in | the token's owner |
 
 ## UI
@@ -118,11 +118,11 @@ Where this code does not match its own layering: the check on the group id is sp
 | AC-16 | `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests (member, member of a full group, duplicate-key error) |
 | AC-17 | `test/http/join.test.js` · "AC-17 joining a closed group, a group id that does not exist, a malformed id or one too large for the database gets 404 "Group not found" and no row"; `test/services/join.test.js` · three "AC-17 …" unit tests (closed, missing, not a positive whole number up to 2147483647) |
 | AC-18 | `test/http/join.test.js` · "AC-18 a visitor who is not signed in and sends a join request gets 401 and no row" |
-| AC-9 |  |
-| AC-19 |  |
-| AC-20 |  |
-| AC-21 |  |
-| AC-22 |  |
+| AC-9 | `test/mcp/tools.test.js` · "AC-9 join_group for a full group returns the API's message "Group Full" and adds no row" |
+| AC-19 | `test/mcp/tools.test.js` · "AC-19 open_groups with a course code returns the same active groups and free places as /api/groups for that course", "AC-19 open_groups never returns a closed group: a course with only a closed group gives an empty list" and "AC-19 open_groups without a course code is refused with a readable message"; `test/services/groups.test.js` · three "AC-19 …" unit tests (one course only, case and spaces ignored, unknown course or no course code) |
+| AC-20 | `test/mcp/tools.test.js` · "AC-20 join_group with a student's token for an active group with free places adds exactly one row and returns "You joined this group""; `test/mcp/server.test.js` · "AC-20 a join_group sent just before the client closes stdin is still carried out and answered, and then the server exits" |
+| AC-21 | `test/mcp/tools.test.js` · "AC-21 join_group for a group the token's owner is already in returns "You are already in this group" and adds no row" and "AC-21 join_group for a closed or missing group returns "Group not found" and adds no row" |
+| AC-22 | `test/mcp/tools.test.js` · "AC-22 join_group and open_groups without a valid token are refused and change nothing in memberships"; `test/mcp/server.test.js` · "AC-22 with no database and no MCP_TOKEN the server still answers initialize, tools/list and find_lecture, and refuses the project tools" and "AC-22 with a token but no database, join_group is refused with a readable message, and the server keeps answering"; `test/services/tokens.test.js` · five "AC-22 …" unit tests (only a hash is stored, missing or blank token, unknown token, lookup by hash, database error passed on) |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

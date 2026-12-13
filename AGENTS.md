@@ -17,7 +17,8 @@ Study Groups is a web app where students create or join study groups for a cours
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Test: `npm test` (needs Postgres running; uses `TEST_DATABASE_URL`, else `DATABASE_URL` with `_test` appended, and wipes and reseeds that database)
 - Coverage: `npm run coverage`
-- MCP server: `npm run --silent mcp`
+- MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)
+- MCP token: `npm run token -- <email>` (prints a token once for an existing user; only its hash is stored; `npm run seed` deletes all tokens)
 
 ## Conventions
 <!-- Folder layout, naming, where business rules live, how errors are returned to the client. -->

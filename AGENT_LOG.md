@@ -118,3 +118,4 @@ Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
 - Delegated:
 - Went wrong:
 - Changed by hand:
+- Changed in review: the plan kept the rules in the service, stored only a hash of the token, opened the database lazily so CI's mcp job still works, and added no dependencies. I decided that open_groups needs the token too, like /api/groups, and had the token files renamed (src/data/tokens.js, src/services/tokens.js, scripts/create-token.js) because checks/ex3.mjs treats every non-test file with "mcp" in its path as MCP code and would have flagged their SQL.

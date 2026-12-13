@@ -58,5 +58,18 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   3. After the join service and its route pass the tests: I check the rows in `memberships` with psql.
   4. After the Join button on the groups screen: I join, then try the full group and a double join, in the browser.
 - Delegated:
-- Went wrong:
+- Went wrong: The first always-ask test failed: the session was in auto mode, so Claude installed dayjs without asking. I uninstalled it, left auto mode, and re-ran the test in a fresh session, where Claude asked before npm install and I said no.
 - Changed by hand:
+- Changed in review: the plan already kept the rule in the service (joinGroup, inside a transaction with SELECT ... FOR UPDATE), used 401 from requireApiAuth with no 403 (no owner rule in this slice), and added no dependencies or migration. I changed: the agent must not write the Spec vs result note (that is mine); the AC-2 and AC-4 traceability rows also get the new tests; the race test sets up its own one-place group instead of relying on seed data.
+- Plan (approved after review):
+  - Migration: none. `memberships` already has PRIMARY KEY (group_id, user_id), which backs AC-16. No dependencies (dayjs stays uninstalled).
+  - Endpoint: POST /api/groups/:id/join, no body; the user comes from the session. 201 joined · 401 not signed in (requireApiAuth) · 404 closed, missing or non-numeric id · 409 already a member (checked before full) · 409 "Group Full" · 500 existing handler, no stack trace.
+  - Rule: joinGroup in src/services/groups.js throws JoinError (not_found / already_member / full); the messages live in the service so the future MCP join_group returns the same text.
+  - Race: the data layer runs the join in a transaction with SELECT … FOR UPDATE on the group row; the service decides inside it; a 23505 unique violation is mapped to already_member as a backstop.
+  - Authorization: 401 from requireApiAuth; any signed-in user may join any active group, so no 403 in this slice.
+  - Files: scripts/seed.js (add Carla, no memberships), src/data/groups.js, src/services/groups.js, src/routes/groups.js, public/groups.js, public/styles.css, SPEC.md Traceability only.
+  - UI per card: Join → "Joining…" → "You joined this group", free places −1, button "Joined"; errors in a role="alert" line; 401 → /login; network failure message; textContent only.
+  - Tests: test/services/join.test.js (AC-14 to AC-17, fake store, 100% service coverage); test/http/join.test.js (AC-14 to AC-18 on the test DB, counting rows in memberships, including two simultaneous joins for the last place in a group the test creates itself).
+  - Steps, each tested and committed by me: 1 seed Carla · 2 failing tests (checkpoint 2) · 3 data + service · 4 route (checkpoint 3, psql) · 5 Join button (checkpoint 4, browser) · 6 Traceability and log.
+  - Out of scope: MCP join_group (AC-9), leaving a group (AC-7), showing "already joined" on load.
+  Changed in review: the plan already kept the rule in the service (joinGroup, inside a transaction with SELECT ... FOR UPDATE), used 401 from requireApiAuth with no 403 (no owner rule in this slice), and added no dependencies or migration. I changed three things: the agent must not write the Spec vs result note (that is mine); the AC-2 and AC-4 traceability rows also get the new tests; the race test sets up its own one-place group on the test database instead of relying on seed data.

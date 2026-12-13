@@ -56,6 +56,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 - The coverage gate runs in CI: 100% of the service layer, 80% overall.
 - A test is evidence. Changing a test so the code passes destroys the evidence.
 
+
 ## Always ask before
 - deleting files or folders
 - editing a migration that has already run
@@ -66,6 +67,10 @@ that talks to the database directly is a second, unguarded way into your data: n
 - adding, renaming or removing an MCP tool
 - changing a coverage threshold
 - sending user data to a third-party model
+- changing who may join a group or how full is decided (the free-places rule)
+- changing a primary key, unique constraint or foreign key on `memberships`
+- running `npm run seed` or any SQL that deletes rows outside the test database
+- changing a test's expected status code or message to make it pass
 
 ## Never
 - commit secrets, passwords, API keys or an OAuth client secret

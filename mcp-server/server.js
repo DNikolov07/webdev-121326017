@@ -1,6 +1,27 @@
 const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createPool } = require('../src/db');
+const { createGroups } = require('../src/data/groups');
+const { createTokens } = require('../src/data/tokens');
+const { projectTools, createHandler } = require('./tools');
+
+// The data layer the project tools need, built on their first call and not at start-up,
+// so initialize, tools/list and the lecture tools work with no database at all.
+// createPool throws without DATABASE_URL; the tool reports that as a readable error.
+let pool;
+let deps;
+function getDeps() {
+  if (!deps) {
+    pool = createPool();
+    pool.on('error', (err) => console.error('database: ' + err.message)); // an idle connection dropped: log, don't crash
+    deps = { groups: createGroups(pool), tokens: createTokens(pool) };
+  }
+  return deps;
+}
+
+// The project tools act as the owner of MCP_TOKEN.
+const callProjectTool = createHandler({ token: process.env.MCP_TOKEN, getDeps });
 
 // The lectures, read once when the server starts.
 const lectures = JSON.parse(fs.readFileSync(path.join(__dirname, 'lectures.json'), 'utf8'));
@@ -32,6 +53,7 @@ const tools = [
       required: ['keyword'],
     },
   },
+  ...projectTools,
 ];
 
 // Print one reply as one line of JSON on stdout.
@@ -39,7 +61,7 @@ function send(reply) {
   process.stdout.write(JSON.stringify(reply) + '\n');
 }
 
-// Decide what to answer. Return the reply, or null to answer nothing.
+// Decide what to answer. Return the reply (or a promise of it, for a project tool), or null to answer nothing.
 function handle(msg) {
   if (msg.method === 'initialize') {
     return {
@@ -61,6 +83,9 @@ function handle(msg) {
   if (msg.method === 'tools/call') {
     const name = msg.params.name;
     const args = msg.params.arguments || {};
+    if (projectTools.some((t) => t.name === name)) {
+      return callProjectTool(msg); // open_groups and join_group: the token and the service decide
+    }
     if (name === 'find_lecture') {
       const lecture = lectures.find((l) => l.number === args.number);
       if (!lecture) {
@@ -93,8 +118,13 @@ function handle(msg) {
 
 const lines = readline.createInterface({ input: process.stdin });
 
-lines.on('line', (line) => {
+lines.on('line', async (line) => {
   console.error('got: ' + line);
-  const reply = handle(JSON.parse(line));
+  const reply = await handle(JSON.parse(line));
   if (reply) send(reply);
+});
+
+// When the client goes away, close the database connections so the process can exit.
+lines.on('close', () => {
+  if (pool) pool.end().catch(() => {});
 });

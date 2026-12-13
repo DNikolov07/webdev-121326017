@@ -22,7 +22,7 @@ Study groups
 - No Native Educational Content: will not create or host courses, lectures, or study materials.
 
 ## Constraints
-- Node with Express, SQLite, plain HTML and JavaScript in the UI.
+- Node with Express, PostgreSQL, plain HTML and JavaScript in the UI.
 - Passwords are stored only as a hash, never as readable text.
 
 ## The model feature
@@ -72,7 +72,7 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 - [AC-9] The MCP tool `join_group` refuses a request for a full study group with the same message the API returns, "Group Full", and no new row appears in `memberships`.
 
 ### Slice 1: sign-in and active study groups list
-- [AC-10] A visitor who opens `/groups` without signing in lands on `/login` instead.
+- [AC-10] A visitor who opens `/groups` without signing in lands on `/login`, and a request to `/api/groups` without a session gets 401 and no groups.
 - [AC-11] After signing in with a seeded account, `/groups` shows the seeded active study groups, each with its name, course code and number of free places, and no closed group.
 - [AC-12] Deleting one group row in the database and reloading `/groups` removes that group from the screen.
 - [AC-13] A visitor who signs in with a wrong password sees the message "Wrong e-mail or password" and gets no session cookie.
@@ -82,6 +82,14 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 | Criterion | Test |
 | --- | --- |
 | AC-1 |  |
+| AC-10 | `test/http/auth.test.js` · "AC-10 a visitor who opens /groups without signing in lands on /login"; `test/http/groups.test.js` · "the list API refuses a visitor who is not signed in with a 401" |
+| AC-11 | `test/http/groups.test.js` · "AC-11 after signing in with a seeded account, /groups shows the seeded active groups…"; `test/services/groups.test.js` · three "AC-11 …" unit tests |
+| AC-12 | `test/http/groups.test.js` · "AC-12 deleting one group row in the database and reloading removes that group from the list" |
+| AC-13 | `test/http/auth.test.js` · two "AC-13 …" tests (wrong password, unknown e-mail: 401, message, no cookie); `test/services/auth.test.js` · three "AC-13 …" unit tests |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
+- Passed: AC-10, AC-11, AC-12 and AC-13. I checked each by hand (browser, curl, psql), and 15 tests cover them.
+- Reinterpreted: the plan put the pages in `public/`, but the agent moved them to `views/`, because anything in `public/` is served without sign-in and `/groups.html` would have bypassed AC-10. The free-places calculation also moved from the data layer to the service, where business rules belong.
+- Missed: the agent's first malformed-JSON test was a placeholder that always passed without calling the app. I rejected it and it was replaced with a real request that expects a 400 and no stack trace.
+- Changed in the spec: AC-10 now also covers `/api/groups`, because the list comes from that API and the old criterion only protected the page.

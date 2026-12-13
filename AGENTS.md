@@ -10,15 +10,20 @@ Study Groups is a web app where students create or join study groups for a cours
 ## Commands
 <!-- How to install, run, test. Keep these exact and working. -->
 - Install: `npm install`
-- Run: `sudo service sqlite start && npm start`
-- Test: `npm test`
-- Coverage:
+- Database: `DATABASE_URL` comes from `.env` (see `.env.example`) or the environment. Local: `postgres://postgres:postgres@localhost:5432/studygroups`; tests use `studygroups_test`.
+- Create a database: `sudo su postgres -c "createdb <name>"` (`sudo -u postgres` asks for a password in this codespace).
+- Migrate: `npm run migrate` (applies `migrations/NNN_*.sql` once each, tracked in `schema_migrations`)
+- Seed: `npm run seed` (wipes and refills users, groups, memberships; demo password `studygroups-demo` or `SEED_PASSWORD`)
+- Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
+- Test: `npm test` (needs Postgres running; uses `TEST_DATABASE_URL`, else `DATABASE_URL` with `_test` appended, and wipes and reseeds that database)
+- Coverage: `npm run coverage`
 - MCP server: `npm run --silent mcp`
 
 ## Conventions
 <!-- Folder layout, naming, where business rules live, how errors are returned to the client. -->
 - Three layers that do not skip each other: `src/routes/` → `src/services/` → `src/data/`. No SQL outside `src/data/`.
-- Rules about who may edit a group and who may join go in `src/services/` and every rule gets a test; the model call lives only in `src/
+- Rules about who may edit a group and who may join go in `src/services/`, and every rule gets a test. The model call lives only in `src/services/suggest.js`.
+- Database access uses the `pg` package with parameterized queries; the connection string comes from `DATABASE_URL`.
 
 ## Layers
 <!-- Fill in the file or folder for each layer. -->
@@ -33,7 +38,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 
 ## The model feature
 <!-- Provider, env var, and the call site. -->
-- The provider is named in exactly one file:
+- The provider is named in exactly one file: `src/services/suggest.js` (Gemini, key in `GEMINI_API_KEY`, model in `MODEL_NAME`).
 - The key comes from an environment variable and is never committed or logged.
 - Every call has a timeout and a deterministic fallback, so the app still works when the provider is down or rate-limited.
 - The model's output is re-checked against real data before anything is saved or shown.

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study groups · Study Groups</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page">
+    <h1>Study groups</h1>
+    <p class="lead">Active study groups and how many places are still free.</p>
+
+    <p id="groups-status" class="status" role="status" aria-live="polite">Loading study groups…</p>
+
+    <ul id="groups-list" class="group-list" aria-busy="true" aria-describedby="groups-status">
+      <!-- Placeholders reserve the space of three cards, so nothing jumps when the list arrives. -->
+      <li class="card group-card group-card--placeholder" aria-hidden="true"></li>
+      <li class="card group-card group-card--placeholder" aria-hidden="true"></li>
+      <li class="card group-card group-card--placeholder" aria-hidden="true"></li>
+    </ul>
+
+    <div id="groups-error" class="message stack" role="alert" hidden>
+      <p id="groups-error-text"></p>
+      <button id="groups-retry" type="button" class="button button--inline">Try again</button>
+    </div>
+  </main>
+  <script src="/groups.js"></script>
+</body>
+</html>

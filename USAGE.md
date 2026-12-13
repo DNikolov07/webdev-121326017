@@ -8,5 +8,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-10-14 | Gemini 3.5-flash-lite | 1 822 | 37 | | $0.0006391 |
 | 2026-10-14 | Gemini 3.8-flash | 22 285 | 49 | | $0.0168975 |
 
+| 2026-12-13 | Claude Code (claude-opus-5-5) | 3 153 600 | 37 300 | | $1.80 |
+| 2026-12-13 | Claude Code (claude-haiku-5-5) | 776 | 21 | | $0.0001 |
 
 

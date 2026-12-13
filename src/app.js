@@ -1,0 +1,44 @@
+// Builds the Express app. Everything it needs is passed in, so tests can build one against a test database.
+const path = require('node:path');
+const express = require('express');
+const session = require('express-session');
+const bcrypt = require('bcrypt');
+const { createUsers } = require('./data/users');
+const { createGroups } = require('./data/groups');
+const { createAuthRouter } = require('./routes/auth');
+const { createGroupsRouter } = require('./routes/groups');
+
+function createApp({ pool, sessionSecret, compare = bcrypt.compare }) {
+  if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
+
+  const app = express();
+  app.set('trust proxy', 1); // codespaces and Render sit behind a proxy that terminates https
+
+  app.use(session({
+    name: 'sid',
+    secret: sessionSecret,
+    resave: false,
+    saveUninitialized: false, // no cookie until someone has actually signed in (AC-13)
+    cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 1000 * 60 * 60 * 8 },
+  }));
+
+  app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
+
+  app.get('/', (req, res) => res.redirect(302, '/groups'));
+  app.use(createAuthRouter({ users: createUsers(pool), compare }));
+  app.use(createGroupsRouter({ groups: createGroups(pool) }));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error(err.message);
+    const status = err.status && err.status < 500 ? err.status : 500;
+    const message = status === 500 ? 'Something went wrong on our side. Please try again.' : 'That request could not be read.';
+    res.status(status).json({ error: message });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };

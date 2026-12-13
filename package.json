@@ -7,8 +7,12 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "mcp": "node mcp-server/server.js"
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --env-file-if-exists=.env --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "coverage": "node --env-file-if-exists=.env --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/services/**\" --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100 \"test/**/*.test.js\" && node --env-file-if-exists=.env --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=80 \"test/**/*.test.js\"",
+    "mcp": "node mcp-server/server.js",
+    "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
+    "seed": "node --env-file-if-exists=.env scripts/seed.js"
   },
   "repository": {
     "type": "git",
@@ -20,5 +24,11 @@
   "bugs": {
     "url": "https://github.com/DNikolov07/webdev-121326017/issues"
   },
-  "homepage": "https://github.com/DNikolov07/webdev-121326017#readme"
+  "homepage": "https://github.com/DNikolov07/webdev-121326017#readme",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "pg": "^8.23.1"
+  }
 }

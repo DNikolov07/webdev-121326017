@@ -1,4 +1,24 @@
-// Rules for listing study groups. Knows nothing about HTTP or MCP.
+// Rules for listing and joining study groups. Knows nothing about HTTP or MCP.
+
+// The messages a student sees. They live here so the HTTP API and the MCP server say the same thing.
+const JOINED = 'You joined this group';
+const JOIN_MESSAGES = {
+  not_found: 'Group not found',
+  already_member: 'You are already in this group',
+  full: 'Group Full',
+};
+
+/** A join that the rules refuse. `code` is one of not_found, already_member, full. */
+class JoinError extends Error {
+  constructor(code) {
+    super(JOIN_MESSAGES[code]);
+    this.name = 'JoinError';
+    this.code = code;
+  }
+}
+
+// Never negative, even if a group was shrunk below its current member count.
+const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
 
 /**
  * The active study groups, each with its free places.
@@ -11,9 +31,40 @@ async function listActiveGroups({ groups }) {
     id: g.id,
     name: g.name,
     courseCode: g.courseCode,
-    // Never negative, even if a group was shrunk below its current member count.
-    freePlaces: Math.max(0, g.maxMembers - g.memberCount),
+    freePlaces: freePlaces(g.maxMembers, g.memberCount),
   }));
 }
 
-module.exports = { listActiveGroups };
+/**
+ * Adds a student to an active study group that still has a free place.
+ * Checked in this order, inside one transaction that locks the group:
+ * the group must exist and be active, the student must not be a member yet, and a place must be free.
+ * @param {{groups: {inGroupTransaction: Function}}} deps
+ * @param {{userId: number, groupId: number}} input
+ * @returns {Promise<{message: string, group: {id: number, freePlaces: number}}>}
+ * @throws {JoinError}
+ */
+async function joinGroup({ groups }, { userId, groupId }) {
+  if (!Number.isInteger(groupId) || groupId < 1) throw new JoinError('not_found');
+
+  return groups.inGroupTransaction(groupId, async (tx) => {
+    if (!tx.group || tx.group.status !== 'active') throw new JoinError('not_found');
+    // Before the full check: a member of a full group is told they are already in it.
+    if (await tx.isMember(userId)) throw new JoinError('already_member');
+
+    const memberCount = await tx.countMembers();
+    if (memberCount >= tx.group.maxMembers) throw new JoinError('full');
+
+    try {
+      await tx.addMember(userId);
+    } catch (err) {
+      // The primary key on memberships is the last line of defence against a double join.
+      if (err.code === '23505') throw new JoinError('already_member');
+      throw err;
+    }
+
+    return { message: JOINED, group: { id: tx.group.id, freePlaces: freePlaces(tx.group.maxMembers, memberCount + 1) } };
+  });
+}
+
+module.exports = { listActiveGroups, joinGroup, JoinError };

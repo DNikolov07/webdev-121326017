@@ -26,3 +26,27 @@ test('AC-11 free places are never negative, even for a group over its limit', as
 test('AC-11 no active groups gives an empty list', async () => {
   assert.deepEqual(await listActiveGroups({ groups: fakeGroups([]) }), []);
 });
+
+const threeCourses = () => fakeGroups([
+  { id: 1, name: 'Algorithms exam prep', courseCode: 'CS201', maxMembers: 5, memberCount: 2 },
+  { id: 2, name: 'Databases weekly', courseCode: 'CS305', maxMembers: 4, memberCount: 1 },
+  { id: 5, name: 'Algorithms evening', courseCode: 'CS201', maxMembers: 3, memberCount: 3 },
+]);
+
+test('AC-19 a course code keeps only the active groups of that course, with their free places', async () => {
+  const result = await listActiveGroups({ groups: threeCourses() }, { courseCode: 'CS201' });
+  assert.deepEqual(result, [
+    { id: 1, name: 'Algorithms exam prep', courseCode: 'CS201', freePlaces: 3 },
+    { id: 5, name: 'Algorithms evening', courseCode: 'CS201', freePlaces: 0 },
+  ]);
+});
+
+test('AC-19 the course code is matched without regard to case or surrounding spaces', async () => {
+  const result = await listActiveGroups({ groups: threeCourses() }, { courseCode: ' cs201 ' });
+  assert.deepEqual(result.map((g) => g.id), [1, 5]);
+});
+
+test('AC-19 a course with no active groups gives an empty list, and no course code keeps every course', async () => {
+  assert.deepEqual(await listActiveGroups({ groups: threeCourses() }, { courseCode: 'XX999' }), []);
+  assert.deepEqual((await listActiveGroups({ groups: threeCourses() }, {})).map((g) => g.id), [1, 2, 5]);
+});

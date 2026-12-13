@@ -23,14 +23,19 @@ const MAX_GROUP_ID = 2147483647;
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
 
+// Course codes are compared without regard to case or surrounding spaces: " cs201 " is CS201.
+const sameCourse = (a, b) => a.trim().toUpperCase() === b.trim().toUpperCase();
+
 /**
- * The active study groups, each with its free places.
+ * The active study groups, each with its free places, optionally for one course only.
  * @param {{groups: {listActiveWithMemberCounts(): Promise<Array<{id: number, name: string, courseCode: string, maxMembers: number, memberCount: number}>>}}} deps
+ * @param {{courseCode?: string}} [filter] without a course code, every course
  * @returns {Promise<Array<{id: number, name: string, courseCode: string, freePlaces: number}>>}
  */
-async function listActiveGroups({ groups }) {
+async function listActiveGroups({ groups }, { courseCode } = {}) {
   const rows = await groups.listActiveWithMemberCounts();
-  return rows.map((g) => ({
+  const wanted = courseCode === undefined ? rows : rows.filter((g) => sameCourse(g.courseCode, courseCode));
+  return wanted.map((g) => ({
     id: g.id,
     name: g.name,
     courseCode: g.courseCode,

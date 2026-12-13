@@ -9,6 +9,7 @@ const SEED_PASSWORD = process.env.SEED_PASSWORD || 'studygroups-demo';
 const USERS = [
   { email: 'ana@example.com', name: 'Ana Petrova' },
   { email: 'boris@example.com', name: 'Boris Ivanov' },
+  { email: 'carla@example.com', name: 'Carla Dimitrova' }, // in no group: a student who has not joined anything yet
 ];
 
 // owner is an index into USERS; members are indexes into USERS

@@ -77,6 +77,13 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 - [AC-12] Deleting one group row in the database and reloading `/groups` removes that group from the screen.
 - [AC-13] A visitor who signs in with a wrong password sees the message "Wrong e-mail or password" and gets no session cookie.
 
+### Slice 2: joining a study group
+- [AC-14] A signed-in student who presses "Join" on an active group with free places sees "You joined this group", the card shows one free place less, and one new row for them appears in `memberships`.
+- [AC-15] A signed-in student who tries to join a group with no free places gets 409 and sees "Group Full", and no new row appears in `memberships`.
+- [AC-16] A student who is already a member and joins the same group again gets 409 and sees "You are already in this group", and `memberships` still has exactly one row for them in that group.
+- [AC-17] Joining a closed group, or a group id that does not exist, gets 404 and sees "Group not found", and no row is added.
+- [AC-18] A visitor who is not signed in and sends a join request gets 401, and no row is added.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -86,6 +93,11 @@ Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my gro
 | AC-11 | `test/http/groups.test.js` · "AC-11 after signing in with a seeded account, /groups shows the seeded active groups…"; `test/services/groups.test.js` · three "AC-11 …" unit tests |
 | AC-12 | `test/http/groups.test.js` · "AC-12 deleting one group row in the database and reloading removes that group from the list" |
 | AC-13 | `test/http/auth.test.js` · two "AC-13 …" tests (wrong password, unknown e-mail: 401, message, no cookie); `test/services/auth.test.js` · three "AC-13 …" unit tests |
+| AC-14 |  |
+| AC-15 |  |
+| AC-16 |  |
+| AC-17 |  |
+| AC-18 |  |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

@@ -49,3 +49,14 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Tests use `TEST_DATABASE_URL`, or `DATABASE_URL` with `_test` appended, and never touch the dev database.
   - Rewrote AC-10 to also cover /api/groups, and renamed the 401 test to carry AC-10.
 
+## 2026-12-13 · Slice 2: joining a study group (AC-14 to AC-18)
+- Goal: Build slice 2 from SPEC.md and nothing else: a signed-in student joins an active group with free places, and the four refusals (full 409, already a member 409, closed or missing 404, not signed in 401).
+- Autonomy: Claude Code in "ask before edits" mode. It may read any file and run `npm test`, `npm run coverage` and `node checks/*.mjs` without asking. It must ask before every file write, every other command, and everything on the "Always ask before" list in AGENTS.md. It never commits or pushes: I make every commit myself.
+- Checkpoints (the agent stops and waits for me at each):
+  1. After the plan, before any code.
+  2. After the failing tests for AC-14 to AC-18 are written, before any code that makes them pass.
+  3. After the join service and its route pass the tests: I check the rows in `memberships` with psql.
+  4. After the Join button on the groups screen: I join, then try the full group and a double join, in the browser.
+- Delegated:
+- Went wrong:
+- Changed by hand:

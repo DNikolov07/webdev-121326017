@@ -308,3 +308,8 @@ Exercise 4, Steps 4–5 — independent supervisor verification
 - Service coverage reached 100% for lines, branches and functions. Overall coverage reached 99.47% for lines, 97.41% for branches and 96.52% for functions.
 - The Exercise 3 checker passed 18/18 checks.
 - A supervisor screenshot exposed credentials. Confirmation of credential rotation is pending. The MemoryStore production limitation remains open.
+
+Exercise 4, Step 6 — CI prepared for supervisor review
+- Replaced conditional fallbacks with Node 22, npm ci, independent test, coverage and Docker jobs. Retained MCP and spec checks. Each database job verifies its own PostgreSQL service before resets.
+- Docker built from tracked inputs. A temporary cluster initialized under /tmp but sandbox socket restrictions blocked startup. No new suite results claimed. The independently verified baseline remains 224/224, 100% service lines, branches and functions, 99.47% overall lines.
+- No tests skipped. GitHub runs, merge protection and the separately approved demonstration remain with the supervisor.

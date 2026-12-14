@@ -63,7 +63,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 - Before destructive runs, verify that local PostgreSQL owns the listener on port 5432. Confirm the actual server and test database identity with a read-only check. If the application shares that cluster, verify distinct database names and OIDs. URL validation alone cannot establish physical identity through tunnels or proxies.
 - Keep an explicit `TEST_DATABASE_URL` for the verified target. Use `postgres://` or `postgresql://` with `localhost`, `127.0.0.1` or `[::1]`, port 5432 and exactly `/studygroups_test` without query or fragment. Only an omitted override allows derivation from local `/studygroups`. A blank override fails.
 - Every acceptance criterion in `SPEC.md` has an id like `AC-3`, and a test whose title contains that id.
-- The coverage gate runs in CI: 100% of the service layer, 80% overall.
+- CI runs on main pushes and pull requests. The independent coverage job requires 100% service lines, branches and functions and 80% overall lines. Test and coverage jobs each compare the local cluster identifier and database OID with their own PostgreSQL service before resets.
 - A test is evidence. Changing a test so the code passes destroys the evidence.
 
 

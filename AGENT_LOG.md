@@ -438,3 +438,14 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Went wrong: Token counts for the later Codex sessions were not retained.
 - Changed by hand: Reviewed the documentation and retained responsibility for the final commit and push.
 - USAGE.md was intentionally left unchanged. No missing token counts or costs were invented.
+
+## 2026-12-14 · Slice 5 — Step 1 · CoLearn branding, signed-in identity and sign-out
+
+- The supervisor approved the implementation plan for AC-36 through AC-41. The plan covered branding all four pages, sharing a server-rendered header across authenticated pages, reusing the existing session identity and adding a CSRF-protected sign-out form. Existing password and Google account-linking rules stayed unchanged.
+- All four pages and browser titles now use CoLearn branding. The group list and detail pages show the signed-in account’s escaped display name across navigation and reloads. The header stays visible during loading, empty, success and error states.
+- Both login methods generate a cryptographically random sign-out token once per authenticated session so open tabs can share it. POST /logout validates the token, destroys the current server session, expires the sid cookie and redirects to /login. Independent sessions remain signed in.
+- Before database tests, verified that local PostgreSQL owned the port 5432 listeners. Read-only checks confirmed that studygroups (OID 16384) and studygroups_test (OID 16390) were distinct databases on the same local cluster. Only the disposable studygroups_test database was reset.
+- All seven new tests failed before implementation and passed afterward. The focused run passed 18/18 and the full suite passed 241/241.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.63% for lines, 97.53% for branches and 96.53% for functions. The Exercise 3 checker passed 18/18 checks.
+- The student reported that all 12 manual Step 1 browser checks passed.
+- Remaining limitations include process-local MemoryStore sessions, which are lost on restart, and stale content that can remain visible in already-open tabs until the next request or reload. Live Google logout verification is pending deployment.

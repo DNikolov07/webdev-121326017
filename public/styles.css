@@ -161,3 +161,26 @@ a { color: var(--color-accent); }
 @media (prefers-reduced-motion: reduce) { .group-card--placeholder, .session-card--placeholder { animation: none; } }
 
 :focus-visible { outline: var(--focus); outline-offset: 2px; }
+
+.site-header { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.account-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-3);
+}
+.brand {
+  margin: 0 auto 0 0;
+  color: var(--color-accent);
+  font-size: var(--text-lg);
+  font-weight: 750;
+  text-decoration: none;
+}
+a.brand:hover { text-decoration: underline; }
+.account-name { min-width: 0; overflow-wrap: anywhere; }
+.account-bar .button:focus-visible, .brand:focus-visible { outline-color: var(--color-accent); }
+@media (max-width: 32rem) {
+  .account-bar .brand { flex-basis: 100%; }
+  .account-name { flex: 1 1 8rem; }
+}

@@ -142,3 +142,30 @@ test('AC-35 a failed authenticated session save destroys the fresh session', asy
   await assert.rejects(establishSession(req, { id: 8, displayName: 'Student' }));
   assert.equal(req.session, undefined);
 });
+
+test('AC-36 AC-38 AC-39 Google linking and returning login share the account header and secure logout', async t => {
+  const { get, pending, begin } = await fixture(t);
+  const { sid, csrf } = await pending();
+  const link = await (await get('/auth/google/link', sid)).text();
+  assert.match(link, /<title>Link Google · CoLearn<\/title>/);
+  assert.match(link, /CoLearn password/);
+  assert.doesNotMatch(link, /Sign out/);
+  assert.equal(location(await get('/groups', sid)), '/login');
+  const first = await get('/auth/google/link', sid, new URLSearchParams({ csrf, password: 'ok' }));
+  async function check(session) {
+    for (const path of ['/groups', '/groups/1']) {
+      const html = await (await get(path, session)).text();
+      assert.match(html, /<header\b[^>]*>[\s\S]*Student[\s\S]*Sign out[\s\S]*<\/header>/);
+    }
+    const page = await (await get('/groups', session)).text();
+    const token = page.match(/name="csrf" value="([^"]+)"/)[1];
+    const out = await get('/logout', session, new URLSearchParams({ csrf: token }));
+    assert.equal(out.status, 303);
+    assert.equal(location(out), '/login');
+    assert.match(out.headers.get('set-cookie'), /^sid=; Path=\/; Expires=.*1970.*HttpOnly; Secure; SameSite=Lax/);
+    assert.equal((await get('/api/groups', session)).status, 401);
+  }
+  await check(cookie(first));
+  const next = await begin();
+  await check(cookie(await get(next.path, next.sid)));
+});

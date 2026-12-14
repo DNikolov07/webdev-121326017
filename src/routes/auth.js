@@ -1,4 +1,6 @@
-// HTTP for signing in: reads the request, calls the service, turns the result into a status code.
+// HTTP for signing in and out: reads the request, calls the service, turns the result into a status code.
+const { randomBytes } = require('node:crypto');
+const { requirePageAuth } = require('./requireAuth');
 const { readFileSync } = require('node:fs');
 const { promisify } = require('node:util');
 const path = require('node:path');
@@ -11,6 +13,8 @@ async function establishSession(req, user) {
   await promisify(req.session.regenerate).call(req.session);
   req.session.userId = user.id;
   req.session.displayName = user.displayName;
+  // Generate once per authenticated session so all open tabs can submit their forms.
+  req.session.logoutCsrf = randomBytes(32).toString('base64url');
   try {
     await promisify(req.session.save).call(req.session);
   } catch (error) {
@@ -38,6 +42,16 @@ function createAuthRouter({ users, compare, google }) {
       if (err instanceof AuthError) return res.status(401).json({ error: err.message });
       return next(err);
     }
+  });
+
+  router.post('/logout', requirePageAuth, express.urlencoded({ extended: false, limit: '4kb' }), async (req, res) => {
+    if (!req.session.logoutCsrf || req.body?.csrf !== req.session.logoutCsrf) {
+      return res.status(403).send('Invalid sign-out request. Reload the page and try again.');
+    }
+    const { path, domain, secure, httpOnly, sameSite } = req.session.cookie;
+    await promisify(req.session.destroy).call(req.session);
+    res.clearCookie('sid', { path, domain, secure, httpOnly, sameSite });
+    return res.redirect(303, '/login');
   });
 
   return router;

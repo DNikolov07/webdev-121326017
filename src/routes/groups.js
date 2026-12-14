@@ -1,10 +1,8 @@
 // HTTP for study groups: the protected page, listings and membership changes.
-const path = require('node:path');
+const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
 const { listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError } = require('../services/groups');
-
-const VIEWS = path.join(__dirname, '..', '..', 'views');
 
 // How each refusal from the service is told over HTTP.
 const JOIN_STATUS = { not_found: 404, already_member: 409, full: 409 };
@@ -13,9 +11,7 @@ const LEAVE_STATUS = { not_found: 404, owner: 403, not_member: 409 };
 function createGroupsRouter({ groups }) {
   const router = express.Router();
 
-  router.get('/groups', requirePageAuth, (req, res) => {
-    res.sendFile(path.join(VIEWS, 'groups.html'));
-  });
+  router.get('/groups', requirePageAuth, renderPage('groups.html'));
 
   router.get('/api/groups', requireApiAuth, async (req, res, next) => {
     try {

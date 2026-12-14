@@ -324,7 +324,7 @@
 
     status.textContent = '';
     nameEl.textContent = body.group.name;
-    document.title = `${body.group.name} · Study Groups`;
+    document.title = `${body.group.name} · CoLearn`;
     meta.textContent = `${body.group.courseCode} · ${freePlacesText(body.group.freePlaces)}`;
     isOwner = body.isOwner === true;
     sessions = body.sessions;

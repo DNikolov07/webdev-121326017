@@ -73,9 +73,11 @@ Where this code does not match its own layering: the check on the group id is sp
 | Screen | Rendering strategy | Reason | What the user sees while waiting |
 | --- | --- | --- | --- |
 | Sign in (`/login`) | Server-rendered HTML with browser-side form submission | The server controls whether Google sign-in is available. JavaScript submits the password form without a full page reload. | The sign-in form remains visible while the request is processed. |
-| Study groups (`/groups`) | Browser-rendered data in a server-delivered HTML shell | Searching and changing membership can update individual cards without reloading the entire page. | Loading study groups… and skeleton cards. |
-| Group details (`/groups/:id`) | Browser-rendered data in a server-delivered HTML shell | Scheduling, deleting sessions and suggesting plans can update the page without a full reload. | Loading group… while the group data is fetched. |
+| Study groups (`/groups`) | Server-rendered CoLearn account header with browser-rendered data | Searching and changing membership can update individual cards without reloading the entire page. | Loading study groups… and skeleton cards. |
+| Group details (`/groups/:id`) | Server-rendered CoLearn account header with browser-rendered data | Scheduling, deleting sessions and suggesting plans can update the page without a full reload. | Loading group… while the group data is fetched. |
 | Google account linking (`/auth/google/link`) | Server-rendered HTML | The server inserts a session-specific CSRF token before delivering the password confirmation form. | The browser waits for the server response during normal form navigation. |
+
+Slice 5 Step 1 adds a shared header to both protected pages. The server renders the escaped session display name and a Sign out form before any group data loads. The header stays outside the changing main content. Personalized HTML uses `Cache-Control: no-store`. Both login methods generate one random CSRF token per authenticated session for `POST /logout`. Successful sign-out destroys that session, expires `sid` and redirects to `/login` with 303.
 
 ### Request waterfall (Exercise 4)
 
@@ -154,6 +156,14 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-34] An existing user confirms their password once to link a verified Google identity, then signs in by subject. Password sign-in remains available without Google configuration.
 - [AC-35] Pending users have no authenticated access. Invalid, expired, replayed or conflicting proofs grant no access and cannot replace a binding.
 
+### Slice 5 Step 1 — CoLearn identity and sign-out
+- [AC-36] All four pages show CoLearn branding and tab titles, including the loaded group title, while retaining functional headings.
+- [AC-37] After password sign-in, both protected pages show the student's account name and Sign out button across navigation and reloads.
+- [AC-38] First confirmed and returning Google sign-ins show the same header with the existing account name. Pending linking grants no authenticated identity or access.
+- [AC-39] Sign out destroys the current server session, expires its cookie and returns the student to /login. Other sessions remain signed in.
+- [AC-40] After sign-out, protected pages redirect to /login and protected APIs return 401 even with the previous cookie.
+- [AC-41] At desktop and narrow widths the header remains usable by keyboard with visible focus and safely displays names containing special characters.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -192,6 +202,12 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-33 | `test/services/suggest.test.js` · "AC-33 a suggestion, successful or not, writes nothing to sessions" · `test/http/suggest.test.js` · "AC-33 a suggestion saves nothing: sessions is unchanged after several suggestions" and "AC-33 the owner who schedules with a plan gets 201 and the row holds the plan as edited, trimmed" · `test/services/sessions.test.js` · "AC-33 the owner schedules a session with a plan: the plan as edited is trimmed and written with the row" |
 | AC-34 | `test/services/google.test.js`, `test/http/google.test.js`, `test/http/googleClient.test.js` cover first link, later login and optional configuration. |
 | AC-35 | The same three suites cover verified claims, callback and confirmation failures, concurrent requests and session isolation. |
+| AC-36 | `test/http/auth.test.js`, `test/http/google.test.js` and `test/browser/group.test.js` cover four branded pages and the dynamic title. |
+| AC-37 | `test/http/auth.test.js` checks session names on both pages and ignores supplied identity. |
+| AC-38 | `test/http/google.test.js` checks pending linking, confirmed and returning accounts. |
+| AC-39 | `test/http/auth.test.js` and `test/http/google.test.js` check CSRF, isolation, destruction failure, cookie expiry and redirects. |
+| AC-40 | `test/http/auth.test.js` and `test/http/google.test.js` check revoked session access. |
+| AC-41 | `test/http/auth.test.js` checks native controls, header position and literal escaped names. Width, keyboard and focus require browser verification. |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

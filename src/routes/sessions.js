@@ -1,14 +1,12 @@
 // HTTP for one group and its study sessions: the group page, its API, scheduling and removing.
 // Holds no rule: reads the request, calls the service, turns the result into a status code.
-const path = require('node:path');
+const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
 const {
   scheduleSession, deleteSession, listGroupSessions, SessionError,
 } = require('../services/sessions');
 const { suggestPlan } = require('../services/suggest');
-
-const VIEWS = path.join(__dirname, '..', '..', 'views');
 
 // How each refusal from the service is told over HTTP.
 const SESSION_STATUS = { group_not_found: 404, session_not_found: 404, forbidden: 403, invalid: 400, duplicate: 409 };
@@ -35,9 +33,10 @@ function createSessionsRouter({ groups, sessions, suggestClient = null }) {
   const router = express.Router();
   const deps = { groups, sessions };
 
+  const showGroup = renderPage('group.html');
   router.get('/groups/:id', requirePageAuth, (req, res, next) => {
     if (!DIGITS.test(req.params.id)) return next();
-    return res.sendFile(path.join(VIEWS, 'group.html'));
+    return showGroup(req, res);
   });
 
   // The user is always the signed-in user from the session, never someone named in the request.

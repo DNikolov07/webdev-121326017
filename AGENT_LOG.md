@@ -189,7 +189,8 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Changed in review:
   - Five 200-character points produced a 1,014-character plan after formatting. Suggestions now use the existing 1,000-character scheduling limit after adding bullets and line breaks. Longer plans trigger the usual fallback without truncation. Regression tests cover 1,000, 1,001 and 1,014 characters and a shorter valid plan.
   - The privacy hint implied that the title was never saved. It now distinguishes what goes to the model from what scheduling saves and explains that notes are not stored separately.
-  - Successful model responses were tested with fakes. The student verified the no-key browser flow and the saved plan above. No live-provider browser verification was supplied.
+  - Successful model responses were tested with fakes. The student verified the no-key browser flow and the saved plan above. Successful model responses were tested with fakes during development. The student verified the no-key browser flow and the saved plan above. Live-provider verification was performed separately after the Slice 4b commit, as documented below.
+- Additional live-provider verification: Gemini 2.5 Flash returned HTTP 404 because it is no longer available to new users. I verified the API key and available models, then switched to gemini-3.5-flash-lite and restarted the application. The live model successfully generated four valid bullet points for a Binary search trees session. I manually added a fifth point, scheduled the session and verified the edited plan in PostgreSQL. Updated .env.example to use the working model. No application code, timeout, validation rules or tests were changed.
 
 ## What the agent did that I did not ask for
 

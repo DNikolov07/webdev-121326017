@@ -181,6 +181,6 @@ Slice 4b (suggested session plan):
 - Missed: the model could return five individually valid points that exceeded the 1,000-character scheduling limit after formatting. Fixed by checking the complete formatted plan against the existing limit and returning the fallback when it is exceeded. Three regression tests were added.
 - Changed in review: clarified the privacy hint so that it distinguishes the title and notes sent to the model from the information saved when scheduling a session.
 - Final results: 119/119 tests passed, with zero failures, cancellations or skips. Service coverage is 100%. Overall coverage is 99.10% lines, 95.54% branches and 96.63% functions. Both coverage gates passed.
-- Limitation: successful model responses were tested with fake clients. A live Gemini provider response was not manually verified.
+- Limitation: Live-provider verification: passed using Gemini 3.5 Flash Lite. The model generated a valid editable plan, and the edited plan was saved successfully and verified in PostgreSQL. Automated tests continue to use fake clients.
 - Outstanding: Exercise 3 passes 17/18 checks. AC-6 and AC-7 still require implementation and tests outside this slice.
 - Changed in the spec: no acceptance criteria were changed. Traceability rows were added for AC-5 and AC-29 to AC-33.

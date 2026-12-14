@@ -1,10 +1,14 @@
 # Production Readiness Report — CoLearn
 
-**Local candidate** · Slice 6 password registration at `5112f95` plus pending Step 2 Google registration and supervisor corrections. The course project option is Study groups.
+## Slice 6 production release
 
-**Release status** · Local automated checks passed. The Step 2 manual exercise stopped at the private fixture’s Origin check. The current production revision, schema, proxy configuration, release CI, image build and live behavior remain unverified for this candidate. See the [release sequence](#slice-6-production-sequence) and [verification record](#slice-6-local-verification).
+Render deployed `0d6c972` at 23:25 on 14 December 2026. PR and main CI passed. [Local verification](#slice-6-local-verification) recorded 354/354 automated tests passing and 100% service coverage for lines, branches and functions. The existing Exercise 4 result remains 33/34.
 
-**Evidence boundary** · Historical live observations refer to Exercise 4 on 14 December 2026 or earlier. Slice 5 and Slice 6 evidence is labeled separately. No live application, Google or hosted database was queried in this review.
+**Production checks** · Health returned HTTP 200 with a healthy database. All six existing-functionality smoke tests passed. Password registration, automatic sign-in, subsequent login and duplicate email rejection passed. A returning Google user signed in through registration. New Google account creation remains manually unverified.
+
+**Database** · The initial migration completion output was unavailable. Read-only verification confirmed migrations 005 and 006 in the ledger and the expected indexes and constraints. Counts before and after migration matched at 3 accounts, 4 groups, 6 memberships, 5 sessions and 0 MCP tokens. The repeat run returned `Nothing to apply.`
+
+**Open risks** · Credential exposure remains an unresolved security risk. Maintenance isolation was unverified. Neon’s six-hour recovery window was confirmed. Database restore was not tested.
 
 ## 1. Live URL and how to verify it
 
@@ -84,7 +88,7 @@ The destructive test database reset is restricted to approved local PostgreSQL d
 
 ### Slice 6 production sequence
 
-**Future operator procedure only.** No production action was performed. Use one controlled maintenance window. The last explicit restored deployment in this record is `ce2e9ad`. Its password reader, like the one in `5112f95`, passes the stored hash to bcrypt for an existing user. Neither version supports a Google-only user with a null hash. Verify the actual running revision and every other reader before proceeding.
+**Operator runbook** · See the [release record](#slice-6-production-release) for verified outcomes. Use one controlled maintenance window. The password reader in `ce2e9ad`, like the one in `5112f95`, passes the stored hash to bcrypt for an existing user. Neither version supports a Google-only user with a null hash. Verify the actual running revision and every other reader before proceeding.
 
 1. **Prepare the release.** After separate approval, pin the complete reviewed revision including all new files. Confirm release CI and the exact Docker build. Hold automatic deployment and ensure the old image cannot restart during cutover. Prepare an independently usable null-safe recovery build that retains subject login, or an approved roll-forward plan. Keep an independently verified recovery point and a tested restore procedure. Stop if these prerequisites are unavailable.
 2. **Verify the target privately.** Use a controlled migration job from that same source revision with Node 22, locked dependencies and only the intended production database connection supplied privately. The runtime Docker image excludes scripts and migrations. Confirm the provider project, branch, direct host, database, role, verified TLS and schema independently. Never paste connection strings into commands, output or reports. Verify production HTTPS, one trusted proxy hop, overwritten forwarding headers, accurate client IP, unchanged browser Origin and restricted direct access. Confirm the existing private session secret and complete Google configuration, including the registered callback `https://webdev-121326017.onrender.com/auth/google/callback`. Do not substitute a different origin.
@@ -358,7 +362,7 @@ These results demonstrate the tested behavior, not the absence of every security
 
 ## 7. Known gaps, ranked by risk
 
-**Slice 6 release risks** · Password registration reserves an unverified email and can reveal availability. A prior claim can block the mailbox owner. No recovery, merge or email verification service exists. Linking requires the existing password. Legacy bcrypt comparisons still ignore bytes after 72. Quotas are shared on the same network and reset on process restart. Google-only users have no password fallback. Browser and production checks above remain open.
+**Slice 6 release risks** · Password registration reserves an unverified email and can reveal availability. A prior claim can block the mailbox owner. No recovery, merge or email verification service exists. Linking requires the existing password. Legacy bcrypt comparisons still ignore bytes after 72. Quotas are shared on the same network and reset on process restart. Google-only users have no password fallback. Production proxy configuration and new Google account creation remain unverified.
 
 - Low risk — The four global UI items remain open. The student’s final checklist covers specific cases. Exhaustive coverage across applicable screens, including Google linking, remains unverified.
 

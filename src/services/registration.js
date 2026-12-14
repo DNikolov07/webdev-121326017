@@ -58,4 +58,4 @@ async function register(input, { users, hash }) {
   return user;
 }
 
-module.exports = { register, RegistrationError };
+module.exports = { register, RegistrationError, validName, validEmail, messages };

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google-confirm-csrf" content="{{csrf}}">
+  <title>Confirm display name · CoLearn</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page page--narrow">
+    <p class="brand">CoLearn</p>
+    <h1>Confirm display name</h1>
+    <p>Choose the name group organizers will see. You’ll use Google to sign in to this account.</p>
+    <noscript>Enable JavaScript to complete registration.</noscript>
+    <form class="card stack" id="confirm" action="/auth/google/register/confirm" method="post" novalidate>
+      <div class="field">
+        <label for="displayName">Display name</label>
+        <input id="displayName" name="displayName" required autocomplete="name" aria-describedby="name-help">
+        <small id="name-help">Use 1–80 characters on one line without @.</small>
+      </div>
+      <button id="create" class="button" type="submit">Create account</button>
+      <button id="cancel" class="button button--secondary" type="button">Cancel</button>
+    </form>
+    <p id="status" role="status"></p>
+    <p id="error" tabindex="-1" role="alert"></p>
+    <a id="restart" href="/register" hidden>Start again</a>
+    <a id="continue" href="/groups" hidden>Continue to study groups</a>
+    <p id="signin"><a href="/login">Sign in</a></p>
+  </main>
+  <script src="/google-register.js"></script>
+</body>
+</html>

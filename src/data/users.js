@@ -1,5 +1,9 @@
 // Data access for users. The only file that writes SQL about users.
 
+function identity(row) {
+  return row ? { id: row.id, displayName: row.display_name } : null;
+}
+
 function toUser(row) {
   return {
     id: row.id,
@@ -11,6 +15,23 @@ function toUser(row) {
 
 function createUsers(pool) {
   return {
+    async findTokenOwner(email) {
+      const { rows } = await pool.query(
+        'SELECT id, email FROM users WHERE lower(email) = lower($1)', [email]);
+      return rows[0] || null;
+    },
+    async insertGoogleUser({ displayName, email, sub }) {
+      try {
+        const { rows } = await pool.query(
+          `INSERT INTO users (display_name, email, google_sub, password_hash)
+           VALUES ($1,$2,$3,NULL) RETURNING id, display_name`, [displayName, email, sub]);
+        return identity(rows[0]);
+      } catch (error) {
+        if (error.code === '23505' &&
+            ['users_email_key', 'users_email_lower_uidx', 'users_google_sub_key'].includes(error.constraint)) return null;
+        throw error;
+      }
+    },
     async insertPasswordUser({ displayName, email, passwordHash }) {
       try {
         const { rows } = await pool.query(
@@ -25,7 +46,7 @@ function createUsers(pool) {
     async bySubject(sub) {
       const { rows } = await pool.query(
         'SELECT id, display_name FROM users WHERE google_sub = $1', [sub]);
-      return rows.length ? toUser(rows[0]) : null;
+      return identity(rows[0]);
     },
     async candidates(email) {
       const { rows } = await pool.query(
@@ -37,10 +58,10 @@ function createUsers(pool) {
       const { rows } = await pool.query(
         `UPDATE users SET google_sub = $1
          WHERE id = $2 AND google_sub IS NULL AND lower(email) = lower($3)
-           AND password_hash = $4
+           AND password_hash IS NOT NULL AND password_hash = $4
            AND (SELECT count(*) FROM users WHERE lower(email) = lower($3)) = 1
          RETURNING id, display_name`, [sub, id, email, hash]);
-      return rows.length ? toUser(rows[0]) : null;
+      return identity(rows[0]);
     },
     async findByEmail(email) {
       const { rows } = await pool.query(

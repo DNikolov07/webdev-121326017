@@ -104,3 +104,59 @@ test('AC-80 one-hop production fixture keeps client quotas separate', async t =>
   assert.equal((await from('192.0.2.1')).status, 429);
   assert.equal((await from('192.0.2.2')).status, 400);
 });
+
+test('AC-79 password CSRF expires while the registration body is streaming', { timeout: 5000 }, async t => {
+  const checked = Promise.withResolvers();
+  let time = 0;
+  let postChecks = null;
+  let hashes = 0;
+  let writes = 0;
+  const { post } = await fixture(t, {
+    now() {
+      // The POST guard checks its quota, then CSRF checks the deadline.
+      if (postChecks !== null && ++postChecks === 2) checked.resolve();
+      return time;
+    },
+    hash: async () => { hashes++; return 'digest'; },
+    pool: { query: async () => { writes++; return { rows: [{ id: 1, display_name: 'Test' }] }; } },
+  });
+  postChecks = 0;
+  const stream = new (require('node:stream').PassThrough)();
+  const response = post(stream);
+  stream.write('{');
+  await checked.promise;
+  time = 900000;
+  stream.end(JSON.stringify(data).slice(1));
+  const result = await response;
+  assert.equal(result.status, 403);
+  assert.deepEqual(await result.json(), { error: 'Reload the registration page and try again.' });
+  assert.equal(cookieFrom(result), null);
+  assert.equal(hashes, 0);
+  assert.equal(writes, 0);
+});
+
+test('AC-86 AC-87 register restores a missing Google start token without extending password CSRF', async t => {
+  const store = require('express-session').MemoryStore.prototype;
+  const save = store.set;
+  // Simulate an existing anonymous session issued before Google was enabled.
+  const legacy = t.mock.method(store, 'set', function (id, session, callback) {
+    return save.call(this, id, { ...session, googleStartCsrf: undefined }, callback);
+  });
+  let time = 0;
+  const google = { origin: 'https://example.org', start: async () => 'https://example.org/fake' };
+  const { get, cookie, token } = await fixture(t, { google, now: () => time });
+  legacy.mock.restore();
+  const page = async () => (await get('/register', { cookie })).text();
+  const googleToken = html => html.match(/name="google-start-csrf" content="([^"]+)"/)[1];
+  time = 1000;
+  const restored = await page();
+  const start = googleToken(restored);
+  assert.match(start, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(start, token);
+  assert.ok(restored.includes(token));
+  assert.equal(googleToken(await page()), start);
+  time = 900000;
+  const renewed = await page();
+  assert.ok(!renewed.includes(token));
+  assert.notEqual(googleToken(renewed), start);
+});

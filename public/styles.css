@@ -231,3 +231,7 @@ a.brand:hover { text-decoration: underline; }
 #register[hidden] { display: none; }
 #register + #status, #register ~ #error { overflow-wrap: anywhere; }
 #register ~ #error { color: var(--color-error); }
+
+#google-start { margin-bottom: var(--space-3); }
+#google-start[hidden], #confirm[hidden] { display: none; }
+#confirm ~ #error { color: var(--color-error); overflow-wrap: anywhere; }

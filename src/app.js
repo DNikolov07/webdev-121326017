@@ -8,6 +8,7 @@ const session = require('express-session');
 const bcrypt = require('bcrypt');
 const { createUsers } = require('./data/users');
 const { createGroups } = require('./data/groups');
+const { createAuthFlows } = require('./routes/authFlows');
 const { createGoogleRouter } = require('./routes/google');
 const { createRegistrationRouter } = require('./routes/registration');
 const { createAuthRouter } = require('./routes/auth');
@@ -41,9 +42,10 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, hash = bcryp
 
   app.get('/', (req, res) => res.redirect(302, '/groups'));
   const users = createUsers(pool);
-  app.use(createAuthRouter({ users, compare, google }));
-  app.use(createRegistrationRouter({ users, hash, now, production }));
-  if (google) app.use('/auth/google', createGoogleRouter({ users, compare, google, now }));
+  const flows = createAuthFlows(now);
+  app.use(createAuthRouter({ users, compare, google, flows }));
+  app.use(createRegistrationRouter({ users, hash, now, production, google, flows }));
+  if (google) app.use('/auth/google', createGoogleRouter({ users, compare, google, now, production, flows }));
   const groups = createGroups(pool);
   app.use(createGroupsRouter({ groups }));
   app.use(createSessionsRouter({ groups, sessions: createSessions(pool), suggestClient }));

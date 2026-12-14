@@ -1,10 +1,10 @@
 # Production Readiness Report — CoLearn
 
-**Local candidate** · CoLearn `8a01f6e` with Slice 5 Steps 1–5. The course project option is Study groups.
+**Local candidate** · Slice 6 password registration at `5112f95` plus pending Step 2 Google registration and supervisor corrections. The course project option is Study groups.
 
-**Release status** · Local checks are recorded in section 6. The student confirmed 21/22 final local UI checks. Global UI state verification remains open. This candidate has no confirmed production deployment, live smoke test or release CI result here. Earlier evidence supports a coursework demonstration only. The risks in section 7 still apply.
+**Release status** · Local automated checks passed. The Step 2 manual exercise stopped at the private fixture’s Origin check. The current production revision, schema, proxy configuration, release CI, image build and live behavior remain unverified for this candidate. See the [release sequence](#slice-6-production-sequence) and [verification record](#slice-6-local-verification).
 
-**Evidence boundary** · The first-person observations, commands, measurements, provider checks and deployment records below come from Exercise 4 on 14 December 2026 or earlier unless explicitly labeled Slice 5. No live service was queried for this local review.
+**Evidence boundary** · Historical live observations refer to Exercise 4 on 14 December 2026 or earlier. Slice 5 and Slice 6 evidence is labeled separately. No live application, Google or hosted database was queried in this review.
 
 ## 1. Live URL and how to verify it
 
@@ -38,7 +38,7 @@ GitHub Actions runs five jobs on main pushes and pull requests covering tests, c
 
 ## 2. Environment variables
 
-Slice 5 adds no migration, dependency or environment variable relative to `f03217f`. The Docker image still requires a migrated database and runtime configuration. Google linking requires migration 004. The earlier deployment record below describes its application. Current remote settings and schema have not been rechecked.
+Slice 6 adds migrations 005 and 006 after Google linking migration 004. The Docker image requires an already migrated database and runtime configuration. Google-only accounts depend on all three Google settings and a working provider for web access. The adapter disables Google routes if configuration is incomplete or the callback differs from its pinned value. There is no independent Google signup switch.
 
 | Variable | Purpose | Requirement |
 | --- | --- | --- |
@@ -81,6 +81,55 @@ The model key is optional. Its absence does not prevent the application from sta
 The destructive test database reset is restricted to approved local PostgreSQL database URLs. Production data must never be reset using the test or seed commands.
 
 **How I checked:** Before running the test suite, I verified the local PostgreSQL listener, database names and database OIDs. The test database was `studygroups_test`, separate from the development database and Neon.
+
+### Slice 6 production sequence
+
+**Future operator procedure only.** No production action was performed. Use one controlled maintenance window. The last explicit restored deployment in this record is `ce2e9ad`. Its password reader, like the one in `5112f95`, passes the stored hash to bcrypt for an existing user. Neither version supports a Google-only user with a null hash. Verify the actual running revision and every other reader before proceeding.
+
+1. **Prepare the release.** After separate approval, pin the complete reviewed revision including all new files. Confirm release CI and the exact Docker build. Hold automatic deployment and ensure the old image cannot restart during cutover. Prepare an independently usable null-safe recovery build that retains subject login, or an approved roll-forward plan. Keep an independently verified recovery point and a tested restore procedure. Stop if these prerequisites are unavailable.
+2. **Verify the target privately.** Use a controlled migration job from that same source revision with Node 22, locked dependencies and only the intended production database connection supplied privately. The runtime Docker image excludes scripts and migrations. Confirm the provider project, branch, direct host, database, role, verified TLS and schema independently. Never paste connection strings into commands, output or reports. Verify production HTTPS, one trusted proxy hop, overwritten forwarding headers, accurate client IP, unchanged browser Origin and restricted direct access. Confirm the existing private session secret and complete Google configuration, including the registered callback `https://webdev-121326017.onrender.com/auth/google/callback`. Do not substitute a different origin.
+3. **Quiesce writes.** Put ingress into maintenance, drain requests, stop all old application instances and pause other writers and migration jobs. Confirm the recovery point covers the final pre-migration state. Run the following read-only checks in the verified database. Keep results private. Use the same role and schema resolution as the runner.
+
+```sql
+BEGIN READ ONLY;
+SELECT current_database(), current_user, current_schema(),
+       to_regclass('users') = to_regclass('public.users') AS intended_users,
+       to_regclass('schema_migrations') = to_regclass('public.schema_migrations') AS intended_ledger;
+SELECT name FROM public.schema_migrations ORDER BY name;
+SELECT count(*) AS duplicate_email_groups
+FROM (SELECT lower(email) FROM public.users GROUP BY lower(email) HAVING count(*) > 1) AS duplicates;
+SELECT lower('ABCDEFGHIJKLMNOPQRSTUVWXYZ') = 'abcdefghijklmnopqrstuvwxyz' AS ascii_case_ok;
+SELECT count(*) AS accounts,
+       count(*) FILTER (WHERE email IS NULL OR email = '' OR email ~ '[[:space:]]'
+         OR octet_length(convert_to(email, 'UTF8')) <> char_length(email)) AS incompatible_email,
+       count(*) FILTER (WHERE password_hash IS NULL) AS null_hashes,
+       count(*) FILTER (WHERE password_hash IS NULL AND google_sub IS NULL) AS missing_credential,
+       count(*) FILTER (WHERE password_hash IS NOT NULL AND password_hash COLLATE "C"
+         !~ '^[$]2[ab][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$') AS invalid_hash,
+       count(*) FILTER (WHERE google_sub IS NOT NULL AND google_sub COLLATE "C"
+         !~ '^[!-~]{1,255}$') AS invalid_subject
+FROM public.users;
+SELECT (SELECT count(*) FROM public.groups) AS groups,
+       (SELECT count(*) FROM public.memberships) AS memberships,
+       (SELECT count(*) FROM public.sessions) AS sessions,
+       (SELECT count(*) FROM public.mcp_tokens) AS tokens;
+SELECT attnotnull FROM pg_attribute
+WHERE attrelid = 'public.users'::regclass AND attname = 'password_hash';
+SELECT c.relname, i.indisvalid, i.indisready, i.indisunique, i.indimmediate,
+       pg_get_indexdef(i.indexrelid)
+FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+WHERE i.indrelid = 'public.users'::regclass ORDER BY c.relname;
+SELECT conname, convalidated, pg_get_constraintdef(oid)
+FROM pg_constraint WHERE conrelid = 'public.users'::regclass ORDER BY conname;
+COMMIT;
+```
+
+4. **Decide whether to proceed.** Require the intended database, public schema and both resolution checks true. Compare the ledger and migration directory against exactly `001_slice1.sql`, `002_mcp_tokens.sql`, `003_sessions.sql`, `004_google_sub.sql`, `005_users_email_lower_unique.sql`, `006_google_only_users.sql` in order. Only a contiguous ledger through 004, 005 or 006 is acceptable. Stop on unknown, missing earlier or out-of-order migrations, schema drift or extra pending files. Require ASCII case mapping true and zero duplicate groups, incompatible emails, missing credentials, invalid hashes and invalid subjects. Before 006 require password_hash NOT NULL and zero null hashes. If 006 is already recorded, nullable hashes are expected and any null hash rules out legacy readers. Check the valid, ready, immediate, non-partial unique indexes on email and google_sub named users_email_key and users_google_sub_key. If 005 is recorded, also require users_email_lower_uidx on lower(email) and the validated users_email_no_space check. Stop on conflicts for private review. Never print identities, merge accounts, backfill passwords, rewrite previous migrations or edit the ledger by hand.
+5. **Run once, from source.** With only 005 and 006 outstanding, run `node scripts/migrate.js` in the verified job with its injected DATABASE_URL. Expect `Applied: 005_users_email_lower_unique.sql, 006_google_only_users.sql`. If already through 005, expect only 006. If through 006, verify the schema before treating a no-op as success. The runner applies every outstanding file, each with its own ledger insert and transaction. Migration 005 excludes writers, checks the data and adds email protections. Migration 006 takes an exclusive table lock, validates the three unique indexes and credential checks, then permits null hashes. Both use a five-second lock timeout. If 006 fails, 005 can remain committed. Keep maintenance active, inspect the ledger and resolve the cause privately before resuming. Never run provisioning, seed, tests, coverage or course checkers against production.
+6. **Verify before serving.** Repeat the read-only checks. Require unchanged user and related counts and unchanged null-hash count, all six ledger entries, all three unique indexes, validated email and credential checks (users_has_credential, users_password_format, users_google_subject_format) and attnotnull false for password_hash. Repeat `node scripts/migrate.js` from the same frozen revision and expect `Nothing to apply.` A no-op alone cannot establish schema compatibility.
+7. **Cut over.** With public traffic still held, start one process of the reviewed null-safe image. The Google login and registration routes enable together when configured. Confirm only the new revision serves requests. Under separate live-check authorization verify /health returns 200 with database OK, anonymous page redirect and API 401, sign-in, session rotation, secure cookie attributes, sign-out, expected registration controls and Origin handling. Use designated accounts and separately approved writes for signup, linking and returning subject verification. Treat the first Google-only insert as the rollback boundary. Reopen traffic only after sign-off. Monitor authentication errors, 403/409/429/5xx rates and database failures without logging identity data or callback parameters.
+
+**Rollback boundary.** Migration 005 preserves existing columns and compatible readers if all data passes preflight. Migration 006 alone creates no null hashes. With writes stopped, a verified zero null-hash count and confirmed compatibility of all old writers with the new checks, a previously approved legacy image can be considered while retaining the additive protections. After any null hash exists, keep the old image offline. Use a null-aware recovery build or roll forward with working Google sign-in. If necessary, restrict new signup traffic at ingress while preserving login. Do not remove Google configuration as a signup switch. Restoring NOT NULL needs separate approval and a locked zero-null check in a new migration. A database restore requires a separate data-loss assessment.
 
 ## 3. What happens when things fail
 
@@ -157,7 +206,7 @@ Result: HTTP 401.
 
 Neither response exposed a stack trace or internal database information.
 
-### Deployment rollback
+### Historical application rollback
 
 Render can restore an earlier successful deployment.
 
@@ -169,7 +218,7 @@ Measured rollback recovery time: **50.65 seconds**.
 
 I restored the original source code using Git revert in commit `ce2e9ad`. All five CI checks passed, and the restored version was deployed.
 
-This was a controlled visual-change rollback demonstration, not a recovery from an actual application crash.
+This historical exercise covered a visual change. It provides no evidence of safe rollback across migration 006 or of database recovery.
 
 ## 4. Four states of one screen
 
@@ -261,6 +310,27 @@ The production website uses HTTPS. Production session cookies are configured wit
 
 **How I checked:** I inspected the application configuration, reviewed the authentication tests and successfully authenticated through the live HTTPS website.
 
+### Slice 6 local verification
+
+The student confirmed 10/10 manual **Step 1** password registration checks. The supervisor reviewed that backend. Those results do not cover Step 2.
+
+The accepted **Step 2** runs after the Codespace restart used fake providers, browser JavaScript VM tests and verified local PostgreSQL. Only studygroups_test was reset. Administrative and TCP checks agreed on cluster 7718851530242439861 and distinct OIDs for studygroups (16384) and studygroups_test (16390). The original pre-correction logs were lost during the restart. The following results come from completed reruns.
+
+| Check | Result |
+| --- | --- |
+| CSRF correction regressions | 2/2 |
+| Focused registration suites | 34/34 |
+| Full regression suite | 354/354, zero failures, cancellations or skips |
+| Service coverage | 354/354 tests. Lines 100%, branches 100%, functions 100% |
+| Overall coverage | 354/354 tests. Lines 99.66%, branches 97.33%, functions 95.45% |
+| Exercise 2 and Exercise 3 | 32/32 and 18/18 respectively, including the nested test run |
+
+The suites overlap. PostgreSQL fixtures covered upgrade and rollback, credential constraints and six concurrent write scenarios, including both password-versus-Google commit orders. The corrected route checks expiry after body parsing before registration. A missing Google start token is saved without extending a valid password token’s lifetime.
+
+**Manual Step 2 observations** · The student confirmed both database identities, successful fixture startup and Private visibility for port 4317. In Opera, the login and registration pages rendered with Google actions absent in off mode. The empty registration form POST returned HTTP 403 with `STOP: private HTTPS fixture rejected Origin`. The fixture rejected the request before application validation could return the expected 400. The actual Origin received by the fixture and the reason for the mismatch remain unconfirmed.
+
+The student and supervisor discontinued this exercise. Item 1 has partial off-mode rendering evidence. The POST check was blocked. Items 2–14 were not performed. No manual end-to-end Google signup, linking, accessibility or live-provider pass is recorded. The automated tests remain separate evidence. No Origin, CSRF, HTTPS or cookie requirement was relaxed.
+
 ### Slice 5 local verification
 
 At `8a01f6e`, `npm test` and both coverage runs each completed 320/320 tests with zero failures or skips. These figures supersede the earlier 234-test OAuth baseline. The Step 5 log separately records 25/25 focused tests, including nine concurrency and rollback cases.
@@ -288,6 +358,8 @@ These results demonstrate the tested behavior, not the absence of every security
 
 ## 7. Known gaps, ranked by risk
 
+**Slice 6 release risks** · Password registration reserves an unverified email and can reveal availability. A prior claim can block the mailbox owner. No recovery, merge or email verification service exists. Linking requires the existing password. Legacy bcrypt comparisons still ignore bytes after 72. Quotas are shared on the same network and reset on process restart. Google-only users have no password fallback. Browser and production checks above remain open.
+
 - Low risk — The four global UI items remain open. The student’s final checklist covers specific cases. Exhaustive coverage across applicable screens, including Google linking, remains unverified.
 
 If 100 students were to start using the application tomorrow, I would prioritize the following risks.
@@ -297,7 +369,7 @@ If 100 students were to start using the application tomorrow, I would prioritize
 | 1 — High | In-memory authentication sessions and OAuth proofs | Restarts sign users out, pending authentication attempts are lost, memory usage can grow, and multiple instances cannot share authentication state | Use a shared persistent session store and atomic OAuth proof consumption |
 | 2 — High | Production capacity is untested | Concurrent students could exceed application, database or model-provider capacity | Run controlled load tests and introduce appropriate resource limits, monitoring and rate limiting |
 | 3 — Medium | Render free-tier cold starts | Students may experience a long initial wait after inactivity | Use suitable hosting capacity and measure cold-start performance |
-| 4 — Medium | Operational recovery is incomplete | Deployment rollback is verified, but production database backup restoration has not been demonstrated | Document and test database recovery procedures |
+| 4 — Medium | Operational recovery is incomplete | Only a historical visual rollback was demonstrated. Database restoration and a null-safe rollback remain unverified | Document and test database recovery procedures |
 | 5 — Low | Membership state can become stale across browser tabs | A card may display an outdated Joined button after membership cancellation in another tab | Refresh membership state when the page regains focus |
 
 **How I checked:** I observed authentication session loss after redeployment, reviewed the MemoryStore implementation and warning, inspected the outstanding acceptance criteria and reproduced the cross-tab membership display limitation during Exercise 3.

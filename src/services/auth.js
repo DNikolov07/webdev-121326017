@@ -23,7 +23,7 @@ async function signIn({ email, password }, { users, compare }) {
     throw new AuthError();
   }
   const user = await users.findByEmail(email.trim());
-  if (!user) {
+  if (typeof user?.passwordHash !== 'string' || !user.passwordHash.trim()) {
     await compare(password, DUMMY_HASH);
     throw new AuthError();
   }

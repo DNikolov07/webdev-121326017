@@ -61,6 +61,12 @@ that talks to the database directly is a second, unguarded way into your data: n
 - A test is evidence. Changing a test so the code passes destroys the evidence.
 
 
+## Credential safety
+- Never commit real credentials or expose them in agent prompts, reports, logs or screenshots. Ignore rules and pattern searches reduce risk but cannot prove secrets are absent.
+- Generate separate cryptographically random session secrets for development and production. Never use public demo passwords for production accounts.
+- Never run the destructive seed or reset procedure against production or Neon. Automated database tests and coverage require verified disposable local PostgreSQL as described above.
+- If a credential is exposed, revoke or rotate it at the issuer before considering Git history cleanup.
+
 ## Always ask before
 - deleting files or folders
 - editing a migration that has already run

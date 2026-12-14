@@ -229,6 +229,15 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - **Student results.** All 200 tests passed, including the previous 156, with zero failures, skips or cancellations. Service lines, branches and functions reached 100%. Both coverage gates passed, the Exercise 3 structural checker scored 18/18 and `git diff --check` was clean. Empty and whitespace-only values for each of `SESSION_SECRET` and `DATABASE_URL` produced four exits with code 1 before listening. Errors named the variable without exposing values. Git ignored `.env`, listed no tracked copy and showed `.env.example` modified.
 - **Limits.** Startup checks presence only. Database availability and secret strength remain unchecked. URLs cannot prove physical identity through proxies or tunnels. OAuth is unimplemented and AC-3 remains deferred until after Exercise 4. Historical secret exposure has not been investigated. Production deployment remains unverified.
 
+## Exercise 4 — Step 2: Credential review and prevention
+
+- The agent reviewed 79 tracked paths and 184 distinct blobs across 37 commits reachable from local refs and reflogs. Filename, assignment, credential signature, URL and entropy checks found placeholders, demo and test values, and no apparent private credentials. Only `.env.example` was tracked among environment files.
+- The student independently confirmed the inventory and found zero historical matches for recognizable Gemini, Google OAuth, GitHub credential or private key formats. Only `.env.example` matched sensitive filenames. The supervisor reviewed 13 screenshots of the student's broader search. Visible hits included authentication code and documentation alongside examples and fixtures. None showed an apparent private credential.
+- The student privately replaced a known local session placeholder shorter than 32 characters. Verification confirmed a configured value of at least 32 characters that passed the placeholder check. Startup on port 3000 and browser login succeeded. The tree stayed clean and `.env` remained ignored and untracked.
+- Earlier records document an MCP token exposed in a screenshot, then revoked and replaced. Rotate or revoke exposed credentials at the issuer before considering history cleanup. Keep values out of prompts, logs, reports and screenshots.
+- Added ignore rules for local configuration, credential JSON, keys and database dumps. Searches can miss unfamiliar formats and material outside local history. Ignore rules cannot protect tracked content.
+- Before deployment, provision independent random session secrets and production credentials, review account access and isolate database targets. Public demo passwords allow predictable logins. The seed/reset procedure can erase data and must never run on production or Neon. Keep database tests and coverage on verified disposable local PostgreSQL. AC-3 remains deferred until after Exercise 4.
+
 ## What the agent did that I did not ask for
 
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:

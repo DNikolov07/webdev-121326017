@@ -8,11 +8,20 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/config.local.json
+/credentials.json
+/client_secret*.json
+/service-account*.json
+*.key
+*.pem
 
 # local databases and build output
 *.db
 *.sqlite
 *.sqlite3
+*.dump
+*.dump.sql
+*.sql.gz
 dist/
 build/
 coverage/

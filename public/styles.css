@@ -99,8 +99,12 @@ input {
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
 }
 
-/* Tall enough for name, course, free places, the Join button and its message line, so placeholders match real cards. */
-.group-card { min-height: 13rem; display: flex; flex-direction: column; gap: var(--space-1); }
+a { color: var(--color-accent); }
+
+/* Tall enough for name, course, the sessions link, free places, the Join button and its message line, so placeholders match real cards. */
+.group-card { min-height: 14.5rem; display: flex; flex-direction: column; gap: var(--space-1); }
+/* Padded to a 44px touch target without changing how the line looks. */
+.group-card__link { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; font-weight: 600; }
 .group-card p { margin: 0; }
 .group-card__course { color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.02em; }
 .group-card__free { margin-top: auto !important; font-weight: 600; }
@@ -111,12 +115,31 @@ input {
 .group-card__feedback { min-height: 1.5em; font-size: var(--text-sm); }
 .group-card__done { font-weight: 600; }
 
-.group-card--placeholder {
+/* Group screen */
+.back { margin: 0 0 var(--space-3); }
+.back a { display: inline-flex; align-items: center; min-height: 44px; }
+.section { margin-top: var(--space-4); }
+.section > h2 { margin-bottom: var(--space-2); }
+
+.session-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.session-card { display: flex; flex-direction: column; gap: var(--space-1); }
+.session-card h3 { font-size: var(--text-md); margin: 0; }
+.session-card p { margin: 0; }
+.session-card__time { font-weight: 600; }
+.session-card__place { color: var(--color-muted); }
+.session-card__remove { align-self: flex-start; margin-top: var(--space-2); }
+.session-card--placeholder { min-height: 7rem; }
+
+.button--danger { background: var(--color-error); }  /* white on #9b1c1c: about 8.1:1 */
+.done { margin: 0; min-height: 1.5em; font-weight: 600; }
+
+.group-card--placeholder,
+.session-card--placeholder {
   background: linear-gradient(90deg, #eceff3 25%, #f5f7fa 50%, #eceff3 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .group-card--placeholder { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .group-card--placeholder, .session-card--placeholder { animation: none; } }
 
 :focus-visible { outline: var(--focus); outline-offset: 2px; }

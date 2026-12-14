@@ -31,6 +31,12 @@
     course.className = 'group-card__course';
     course.textContent = group.courseCode;
 
+    const link = document.createElement('a');
+    link.className = 'group-card__link';
+    link.href = `/groups/${group.id}`;
+    link.textContent = 'View sessions';
+    link.setAttribute('aria-describedby', name.id); // "View sessions", described by the group's name
+
     const free = document.createElement('p');
     showFreePlaces(free, group.freePlaces);
 
@@ -56,7 +62,7 @@
 
     button.addEventListener('click', () => join(group.id, { button, free, done, error }));
 
-    li.append(name, course, free, button, feedback);
+    li.append(name, course, link, free, button, feedback);
     return li;
   }
 

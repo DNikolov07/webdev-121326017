@@ -13,7 +13,7 @@ Study Groups is a web app where students create or join study groups for a cours
 - Database: `DATABASE_URL` comes from `.env` (see `.env.example`) or the environment. Local: `postgres://postgres:postgres@localhost:5432/studygroups`; tests use `studygroups_test`.
 - Create a database: `sudo su postgres -c "createdb <name>"` (`sudo -u postgres` asks for a password in this codespace).
 - Migrate: `npm run migrate` (applies `migrations/NNN_*.sql` once each, tracked in `schema_migrations`)
-- Seed: `npm run seed` (wipes and refills users, groups, memberships; demo password `studygroups-demo` or `SEED_PASSWORD`)
+- Seed: `npm run seed` (wipes and refills users, groups, memberships, sessions; demo password `studygroups-demo` or `SEED_PASSWORD`)
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Test: `npm test` (needs Postgres running; uses `TEST_DATABASE_URL`, else `DATABASE_URL` with `_test` appended, and wipes and reseeds that database)
 - Coverage: `npm run coverage`

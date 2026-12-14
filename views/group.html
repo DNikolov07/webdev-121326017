@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study group · Study Groups</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page">
+    <p class="back"><a href="/groups">← All study groups</a></p>
+    <h1 id="group-name">Study group</h1>
+    <p id="group-meta" class="lead">&nbsp;</p>
+
+    <p id="group-status" class="status" role="status" aria-live="polite">Loading group…</p>
+
+    <div id="group-error" class="message stack" role="alert" hidden>
+      <p id="group-error-text"></p>
+      <button id="group-retry" type="button" class="button button--inline">Try again</button>
+    </div>
+
+    <section id="sessions-section" class="section" aria-labelledby="sessions-heading">
+      <h2 id="sessions-heading">Upcoming sessions</h2>
+      <p id="sessions-status" class="status" role="status" aria-live="polite"></p>
+      <ul id="sessions-list" class="session-list" aria-busy="true" aria-describedby="sessions-status">
+        <!-- Placeholders reserve the space of two sessions, so nothing jumps when the list arrives. -->
+        <li class="card session-card session-card--placeholder" aria-hidden="true"></li>
+        <li class="card session-card session-card--placeholder" aria-hidden="true"></li>
+      </ul>
+    </section>
+
+    <!-- Only the group owner sees this form; group.js shows it when the API says isOwner. -->
+    <section id="schedule-section" class="section card" aria-labelledby="schedule-heading" hidden>
+      <h2 id="schedule-heading">Schedule a session</h2>
+      <form id="schedule-form" class="stack" novalidate>
+        <div class="field">
+          <label for="session-title">Title</label>
+          <input id="session-title" name="title" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="session-place">Place</label>
+          <input id="session-place" name="place" type="text" maxlength="200" required>
+        </div>
+        <div class="field">
+          <label for="session-starts-at">Start time</label>
+          <input id="session-starts-at" name="startsAt" type="datetime-local" required>
+        </div>
+        <p id="schedule-error" class="message" role="alert" hidden></p>
+        <p id="schedule-done" class="done" role="status"></p>
+        <button id="schedule-button" type="submit" class="button">Schedule session</button>
+      </form>
+    </section>
+  </main>
+  <script src="/group.js"></script>
+</body>
+</html>

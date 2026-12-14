@@ -93,29 +93,6 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Steps, each tested and committed by me: 1 seed Carla · 2 failing tests (checkpoint 2) · 3 data + service · 4 route (checkpoint 3, psql) · 5 Join button (checkpoint 4, browser) · 6 Traceability and log.
   - Out of scope: MCP join_group (AC-9), leaving a group (AC-7), showing "already joined" on load.
 
-## What the agent did that I did not ask for
-
-Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
-- Changed slice 1 code while building slice 2: the free-places calculation in `src/services/groups.js` became a shared `freePlaces` helper used by `listActiveGroups` too, and `public/groups.js` got a `showFreePlaces` helper used by the list. Kept: behaviour is the same and the AC-11 tests still pass.
-- Made every group card taller (`min-height` 8.5rem → 13rem in `public/styles.css`), which also changes the slice 1 list and its loading placeholders. Kept: it makes room for the Join button and the message line.
-- Wrote more unit tests than the plan listed: a database error is passed on and not reported as a refusal, the last place leaves zero, a group over its limit counts as full, and a member of a full group is told they are already in it. Kept: each tests a real case.
-- Added accessibility details I had not asked for: an id on each group name and `aria-describedby` on its Join button, and `aria-busy` while joining. Kept.
-- First styled the card message with a negative margin and `!important`, then replaced it on its own with a `group-card__feedback` wrapper. Kept the second version.
-- Updated the header comments of `src/routes/groups.js` and `public/groups.js`. Kept.
-- Saved a memory note in its own Claude settings (outside the repository) to work one step per turn and leave testing, commits and "Spec vs result" to me. Kept; nothing in the repository.
-- In auto mode, before I tightened the setup, it installed `dayjs` without asking. Removed (`npm uninstall dayjs`); `package.json` has no new dependency.
-- Not done, as asked: no migration, no CI change in slice 2, no change to any test's assertions (only the titles got AC-2 and AC-4), and "Spec vs result" untouched.
-- Added an empty line before "## Always ask before" in AGENTS.md. Harmless; kept.
-- Left AGENT_LOG.md without a final newline. Cosmetic; fixed by hand.
-
-Slice 3 (MCP tools):
-- Updated the Commands section of AGENTS.md (the MCP server's environment variables and `npm run token`). It only adds commands and changes no rule. Kept.
-- Exported `testDatabaseUrl` from `test/helpers/db.js` and added `replies` and a `runToEnd` helper to `test/mcp/server.test.js` for the new test. Kept.
-- Made `server.js` close the database pool when stdin closes, so the process can exit. Kept; this is what later caused the stdin bug, now fixed and tested.
-- Ran its own end-to-end check on the test database, creating a token there. Kept: it found the stdin bug, and it never touched the dev database.
-- Saved a note in its own Claude settings to use file edits, not cat/heredoc or sed. Nothing in the repository.
-- Not done, as asked: no new dependencies, no CI change, no change to an existing test's expected status or message, and "Spec vs result" untouched.
-
 ## 2026-12-14 · Slice 3: MCP tools open_groups and join_group (AC-9, AC-19 to AC-22)
 - Goal: Make the project's MCP server a second front door to the same rules: `open_groups` calls `listActiveGroups` and `join_group` calls `joinGroup`, acting as the user who owns `MCP_TOKEN`. Nothing else.
 - Autonomy: Claude Code in "ask before edits" mode, never auto mode. It may read any file and run `npm test`, `npm run coverage`, `node checks/*.mjs` and `node mcp-server/check.mjs` without asking. It must ask before every file write, every other command, and everything on the "Always ask before" list in AGENTS.md (adding an MCP tool and any migration are on it). It never commits or pushes: I make every commit myself.
@@ -143,3 +120,55 @@ Slice 3 (MCP tools):
   - Known limit, not fixed: a line that is not valid JSON still crashes the MCP server, as in Exercise 1.
 - Changed by hand: I wrote AC-19 to AC-22 in SPEC.md, the autonomy line and checkpoints of this entry, and the checkpoint results. I replaced the token in `.env`, deleted the old token rows, and ran checkpoint 4 myself. I wrote no app code by hand.
 - Changed in review: In review the agent pointed out that `mcp-server/server.js` requires `src/db` and `src/data/` to build the data layer; I kept it, because the tools themselves only call services and this is the same wiring `src/app.js` does for the routes.
+
+## 2026-12-14 · Slice 4a: study sessions and my_upcoming_sessions (AC-8, AC-23 to AC-28)
+- Goal: Build slice 4a from SPEC.md and nothing else: a `sessions` table; the group owner schedules and deletes sessions, everyone else gets 403; a group page with its upcoming sessions; and the MCP tool `my_upcoming_sessions` calling the same service.
+- Autonomy: Claude Code in "ask before edits" mode, never auto mode. It may read any file and run `npm test`, `npm run coverage`, `node checks/*.mjs` and `node mcp-server/check.mjs` without asking. It must ask before every file write, every other command, and everything on the "Always ask before" list in AGENTS.md (a migration, a new MCP tool and changes to the seed are on it or close to it). It never commits or pushes: I make every commit myself.
+- Checkpoints (the agent stops and waits for me at each):
+  1. After the plan, before any code.
+    - Done: the plan keeps every rule in src/services/sessions.js (owner-only 403, validation 400, duplicate start time 409 with the 23505 backstop, missing or closed group 404) and the messages in the service, so my_upcoming_sessions gets the same text. Order of checks: 404 → 403 → 400 → 409, so a non-owner learns nothing from validation. No new dependencies; the plan column is added now for slice 4b. I asked for four changes (see "Changed in review").
+  2. After the failing tests for AC-23 to AC-28 are written, before any code that makes them pass.
+    - Done: 67 tests, 50 pass, 17 fail. Every old test still passes. The failures are all new and for the expected reasons: src/services/sessions and src/data/sessions do not exist yet (the unit test file fails as a whole), relation "sessions" does not exist, the seed has no SESSIONS export, and tools/list has no my_upcoming_sessions. New: test/services/sessions.test.js (21 unit tests with fake stores and a fixed clock), test/http/sessions.test.js (11 tests counting rows on the test database), test/mcp/sessions.test.js (4 tests). I did not commit the failing tests; they go in with the code that makes them pass.
+  3. After the migration, service and routes pass: I check the rows in `sessions` with psql and the status codes 201, 400, 403, 409 and 204 with curl.
+    - Done: I ran npm run migrate and npm run seed on the dev database myself; psql showed the three seeded sessions. With curl as Ana: 201 "Session scheduled", the same time again 409, a past time 400; as Boris 403 for scheduling and removing; without a cookie 401. psql showed exactly one new row, and after Ana's DELETE (204) it was gone. npm test: 80/86, the 6 failures are the MCP tool (step 4) and the group page (step 5). Services 100%.
+  4. After `my_upcoming_sessions` passes: I check that `mcp-server/` has no SQL and run `node mcp-server/check.mjs -- npm run --silent mcp`, then call the tool with a real token.
+    - Done: grep for SQL words in mcp-server/ finds nothing; node mcp-server/check.mjs -- npm run --silent mcp 12/12; ex3 "at least three project tools" now passes. With real tokens on the dev database: Boris got his two upcoming sessions of "Algorithms exam prep", soonest first, and not the past one; Carla got "You have no upcoming study sessions"; a bogus token got "A valid MCP_TOKEN is required".
+  5. After the group page: I schedule and delete a session in the browser as the owner, and check that a member sees no form.
+    - Done: in the browser as Ana I scheduled a session on "Algorithms exam prep", got "There is already a session at that time" for the same start time, and deleted a session; the list updated without a reload. As Boris the page showed the sessions but no form and no Delete buttons. npm test 86/86, services 100%, ex2 32/32, ex3 13/18 (the rest is slice 4b and 4c).
+- Results per step:
+  - Step 3 (migration, data, service, routes): 003_sessions.sql with UNIQUE (group_id, starts_at); src/data/sessions.js holds all session SQL; src/services/sessions.js holds every rule and message (404 → 403 → 400 → 409, 23505 backstop); src/routes/sessions.js has no rule, user only from the session, digits-only ids. Seed adds 2 future and 1 past session to "Algorithms exam prep". Committed with the unit and HTTP tests.
+  - Step 4 (MCP): my_upcoming_sessions in mcp-server/tools.js checks the token first and calls only listUpcomingSessionsForUser; SessionError is returned as a tool refusal like the others; server.js adds sessions to the lazily built deps. 85/86 tests (only the step 5 page test fails), check.mjs 12/12, no SQL words in mcp-server/. Committed.
+  - Step 5 (UI): views/group.html and public/group.js with loading, empty, error and success states; the form and Delete buttons only for the owner; all text via textContent; the picker's local time sent as an ISO string with Z. A "View sessions" link on each card on /groups. Traceability rows for AC-8 and AC-23 to AC-28 in SPEC.md. Committed.
+- Delegated: Claude Code (Opus 5.5) wrote the plan, the failing tests (unit, HTTP and MCP), the migration, data layer, service, routes, the MCP tool, the group page, and the Traceability rows. It ran the tests and checks itself. I approved every edit, ran migrate and seed myself, did checkpoints 3 to 5 by hand (curl, psql, MCP with real tokens, the browser), and made every commit.
+- Went wrong:
+  - The first test run at checkpoint 2 failed on every database test with ECONNREFUSED: the codespace had restarted overnight and Postgres was not running. The agent found the cause and started it with `sudo service postgresql start` after my approval, and the tests ran again.
+  - In review I wrongly told the agent that `checks/project.mjs` did not exist. It checked with `ls checks/`, showed that it does, and still kept to my request to verify with `checks/ex2.mjs` and `checks/ex3.mjs`.
+- Changed by hand:
+  - I ran npm run migrate and npm run seed on the dev database myself, and made a new MCP token afterwards because the seed deletes all tokens.
+- Changed in review: I wrongly thought checks/project.mjs did not exist and asked for checks/ex2.mjs and checks/ex3.mjs instead; the agent pointed out that it does exist and kept to my request. I replaced its weaker SQL grep with the exact one checks/ex3.mjs uses. I approved updating the tool names in test/mcp/server.test.js, because adding my_upcoming_sessions changes the spec, not a rule. It must still ask before npm run migrate and npm run seed on the dev database.
+
+## What the agent did that I did not ask for
+
+Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
+- Changed slice 1 code while building slice 2: the free-places calculation in `src/services/groups.js` became a shared `freePlaces` helper used by `listActiveGroups` too, and `public/groups.js` got a `showFreePlaces` helper used by the list. Kept: behaviour is the same and the AC-11 tests still pass.
+- Made every group card taller (`min-height` 8.5rem → 13rem in `public/styles.css`), which also changes the slice 1 list and its loading placeholders. Kept: it makes room for the Join button and the message line.
+- Wrote more unit tests than the plan listed: a database error is passed on and not reported as a refusal, the last place leaves zero, a group over its limit counts as full, and a member of a full group is told they are already in it. Kept: each tests a real case.
+- Added accessibility details I had not asked for: an id on each group name and `aria-describedby` on its Join button, and `aria-busy` while joining. Kept.
+- First styled the card message with a negative margin and `!important`, then replaced it on its own with a `group-card__feedback` wrapper. Kept the second version.
+- Updated the header comments of `src/routes/groups.js` and `public/groups.js`. Kept.
+- Saved a memory note in its own Claude settings (outside the repository) to work one step per turn and leave testing, commits and "Spec vs result" to me. Kept; nothing in the repository.
+- In auto mode, before I tightened the setup, it installed `dayjs` without asking. Removed (`npm uninstall dayjs`); `package.json` has no new dependency.
+- Not done, as asked: no migration, no CI change in slice 2, no change to any test's assertions (only the titles got AC-2 and AC-4), and "Spec vs result" untouched.
+- Added an empty line before "## Always ask before" in AGENTS.md. Harmless; kept.
+- Left AGENT_LOG.md without a final newline. Cosmetic; fixed by hand.
+
+Slice 3 (MCP tools):
+- Updated the Commands section of AGENTS.md (the MCP server's environment variables and `npm run token`). It only adds commands and changes no rule. Kept.
+- Exported `testDatabaseUrl` from `test/helpers/db.js` and added `replies` and a `runToEnd` helper to `test/mcp/server.test.js` for the new test. Kept.
+- Made `server.js` close the database pool when stdin closes, so the process can exit. Kept; this is what later caused the stdin bug, now fixed and tested.
+- Ran its own end-to-end check on the test database, creating a token there. Kept: it found the stdin bug, and it never touched the dev database.
+- Saved a note in its own Claude settings to use file edits, not cat/heredoc or sed. Nothing in the repository.
+- Not done, as asked: no new dependencies, no CI change, no change to an existing test's expected status or message, and "Spec vs result" untouched.
+
+Slice 4a:
+- updated the seed line in AGENTS.md and mcp-server/README.md to mention sessions. Documentation only. Kept.

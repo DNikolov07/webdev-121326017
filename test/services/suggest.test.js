@@ -199,7 +199,7 @@ test('AC-30 AC-5 the model gets 5 seconds; one that does not answer in time give
   assert.equal(slow.calls.length, 1);
 });
 
-test.skip('AC-30 AC-5 a 429 from the model, or any other error status, gives an empty plan with the note', async () => {
+test('AC-30 AC-5 a 429 from the model, or any other error status, gives an empty plan with the note', async () => {
   for (const status of [429, 500, 403]) {
     const fetch = fakeFetch({ status, body: { error: { message: 'quota' } } });
     const { deps } = fakeDeps({ client: createModelClient(ENV, fetch.fn) });

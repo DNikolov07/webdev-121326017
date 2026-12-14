@@ -6,6 +6,7 @@ const { requirePageAuth, requireApiAuth } = require('./requireAuth');
 const {
   scheduleSession, deleteSession, listGroupSessions, SessionError,
 } = require('../services/sessions');
+const { suggestPlan } = require('../services/suggest');
 
 const VIEWS = path.join(__dirname, '..', '..', 'views');
 
@@ -29,7 +30,8 @@ const handle = (fn) => async (req, res, next) => {
   }
 };
 
-function createSessionsRouter({ groups, sessions }) {
+// suggestClient is the model client from createModelClient, or null: then every suggestion is the fallback.
+function createSessionsRouter({ groups, sessions, suggestClient = null }) {
   const router = express.Router();
   const deps = { groups, sessions };
 
@@ -55,8 +57,24 @@ function createSessionsRouter({ groups, sessions }) {
       title: body.title,
       place: body.place,
       startsAt: body.startsAt,
+      plan: body.plan,
     });
     return res.status(201).json(result);
+  }));
+
+  // A suggested plan for the owner's form. Always 200 when the rules allow it, with the fallback when the model
+  // gives nothing usable. Gets no sessions store, so a suggestion cannot save anything.
+  router.post('/api/groups/:id/sessions/suggest', requireApiAuth, express.json(), handle(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!DIGITS.test(req.params.id)) return refuse(res, new SessionError('group_not_found'));
+    const body = req.body ?? {};
+    const result = await suggestPlan({ groups, client: suggestClient }, {
+      userId: req.session.userId,
+      groupId: Number(req.params.id),
+      title: body.title,
+      notes: body.notes,
+    });
+    return res.json(result);
   }));
 
   router.delete('/api/sessions/:id', requireApiAuth, handle(async (req, res) => {

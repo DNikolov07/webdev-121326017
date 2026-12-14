@@ -21,11 +21,12 @@ function createSessions(pool) {
     },
 
     // Throws the database error unchanged: a 23505 means the UNIQUE (group_id, starts_at) caught a duplicate.
-    async insert({ groupId, title, place, startsAt }) {
+    // plan is the owner's text, or NULL when there is none.
+    async insert({ groupId, title, place, startsAt, plan = null }) {
       const { rows } = await pool.query(
-        `INSERT INTO sessions (group_id, title, place, starts_at) VALUES ($1, $2, $3, $4)
+        `INSERT INTO sessions (group_id, title, place, starts_at, plan) VALUES ($1, $2, $3, $4, $5)
          RETURNING id, group_id, title, place, starts_at`,
-        [groupId, title, place, startsAt],
+        [groupId, title, place, startsAt, plan],
       );
       return toSession(rows[0]);
     },

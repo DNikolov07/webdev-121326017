@@ -154,6 +154,35 @@ test('AC-26 a member who is not the owner cannot schedule, even with an invalid 
   }
 });
 
+test('AC-33 the owner schedules a session with a plan: the plan as edited is trimmed and written with the row', async () => {
+  const { deps, calls } = fakeDeps();
+  const result = await scheduleSession(deps, valid({ plan: '  - Review BFS\n- Practise Dijkstra  ' }));
+  assert.equal(calls.insert.length, 1);
+  assert.equal(calls.insert[0].plan, '- Review BFS\n- Practise Dijkstra');
+  assert.deepEqual(result.session, { id: 10, groupId: 5, title: 'Graphs', place: 'Library room 2', startsAt: '2026-12-20T16:00:00.000Z' });
+});
+
+test('AC-33 an empty, blank or missing plan writes the row without a plan', async () => {
+  for (const plan of ['', '   ', undefined, null]) {
+    const { deps, calls } = fakeDeps();
+    await scheduleSession(deps, valid({ plan }));
+    assert.equal(calls.insert.length, 1, JSON.stringify(plan));
+    assert.equal('plan' in calls.insert[0], false, JSON.stringify(plan));
+  }
+});
+
+test('AC-33 a plan over 1000 characters, or one that is not text, is refused with a readable message and nothing is written', async () => {
+  const { deps, calls } = fakeDeps();
+  await scheduleSession(deps, valid({ plan: 'p'.repeat(1000) }));
+  assert.equal(calls.insert.length, 1, 'exactly at the limit is fine');
+
+  await refusal(scheduleSession(deps, valid({ plan: 'p'.repeat(1001) })), 'invalid', 'Plan must be at most 1000 characters');
+  for (const plan of [42, {}, ['- a']]) {
+    await refusal(scheduleSession(deps, valid({ plan })), 'invalid', 'Plan must be text');
+  }
+  assert.equal(calls.insert.length, 1);
+});
+
 // deleteSession
 
 const stored = { id: 7, groupId: 5, ownerId: OWNER };

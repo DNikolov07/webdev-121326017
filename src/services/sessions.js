@@ -12,6 +12,7 @@ const MESSAGES = {
 };
 const TITLE_MAX = 120;
 const PLACE_MAX = 200;
+const PLAN_MAX = 1000;
 
 /**
  * A request the rules refuse. `code` is one of group_not_found, session_not_found, forbidden,
@@ -50,6 +51,15 @@ function requiredText(value, field, max) {
   return text;
 }
 
+// The plan as the owner left it, trimmed, or null when there is none.
+function optionalPlan(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new SessionError('invalid', 'Plan must be text');
+  const text = value.trim();
+  if (text.length > PLAN_MAX) throw new SessionError('invalid', `Plan must be at most ${PLAN_MAX} characters`);
+  return text === '' ? null : text;
+}
+
 function futureStart(value, now) {
   const when = typeof value === 'string' && ISO_WITH_ZONE.test(value) ? new Date(value) : null;
   if (!when || Number.isNaN(when.getTime())) {
@@ -61,26 +71,30 @@ function futureStart(value, now) {
 
 /**
  * Schedules a session in an active group. Checked in this order: the group exists and is active,
- * the user owns it, the title, place and start time are valid, and no other session of the group starts then.
+ * the user owns it, the title, place, plan and start time are valid, and no other session of the group starts then.
  * The owner check comes before validation, so someone who may not schedule learns nothing from the answer.
+ * The plan is optional: the text the owner wrote or edited after a suggestion, at most 1000 characters.
  * @param {{groups: object, sessions: object, now?: () => Date}} deps
- * @param {{userId: number, groupId: number, title: string, place: string, startsAt: string}} input startsAt in ISO form with a time zone
+ * @param {{userId: number, groupId: number, title: string, place: string, startsAt: string, plan?: string}} input startsAt in ISO form with a time zone
  * @returns {Promise<{message: string, session: {id: number, groupId: number, title: string, place: string, startsAt: string}}>}
  * @throws {SessionError}
  */
-async function scheduleSession(deps, { userId, groupId, title, place, startsAt }) {
+async function scheduleSession(deps, { userId, groupId, title, place, startsAt, plan }) {
   const { groups, sessions } = deps;
   const group = await activeGroup(groups, groupId);
   if (group.ownerId !== userId) throw new SessionError('forbidden');
 
   const cleanTitle = requiredText(title, 'Title', TITLE_MAX);
   const cleanPlace = requiredText(place, 'Place', PLACE_MAX);
+  const cleanPlan = optionalPlan(plan);
   const when = futureStart(startsAt, timeNow(deps));
 
   if (await sessions.existsAt(group.id, when)) throw new SessionError('duplicate');
   let row;
   try {
-    row = await sessions.insert({ groupId: group.id, title: cleanTitle, place: cleanPlace, startsAt: when });
+    row = await sessions.insert({
+      groupId: group.id, title: cleanTitle, place: cleanPlace, startsAt: when, ...(cleanPlan === null ? {} : { plan: cleanPlan }),
+    });
   } catch (err) {
     // The unique constraint on (group_id, starts_at) is the last line of defence against two at once.
     if (err.code === '23505') throw new SessionError('duplicate');
@@ -137,4 +151,14 @@ async function listUpcomingSessionsForUser(deps, { userId }) {
   return rows.map((s) => ({ id: s.id, groupId: s.groupId, groupName: s.groupName, title: s.title, place: s.place, startsAt: s.startsAt }));
 }
 
-module.exports = { scheduleSession, deleteSession, listGroupSessions, listUpcomingSessionsForUser, SessionError };
+module.exports = {
+  scheduleSession,
+  deleteSession,
+  listGroupSessions,
+  listUpcomingSessionsForUser,
+  SessionError,
+  // For suggest.js, so a suggestion checks the group, the owner and the title exactly as scheduling does.
+  activeGroup,
+  requiredText,
+  TITLE_MAX,
+};

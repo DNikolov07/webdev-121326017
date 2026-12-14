@@ -10,7 +10,9 @@ const { createGroupsRouter } = require('./routes/groups');
 const { createSessions } = require('./data/sessions');
 const { createSessionsRouter } = require('./routes/sessions');
 
-function createApp({ pool, sessionSecret, compare = bcrypt.compare }) {
+// suggestClient is the model client for suggested plans. It is passed in, never read from the environment here,
+// so tests build an app without one and can never call the model.
+function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClient = null }) {
   if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
 
   const app = express();
@@ -30,7 +32,7 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare }) {
   app.use(createAuthRouter({ users: createUsers(pool), compare }));
   const groups = createGroups(pool);
   app.use(createGroupsRouter({ groups }));
-  app.use(createSessionsRouter({ groups, sessions: createSessions(pool) }));
+  app.use(createSessionsRouter({ groups, sessions: createSessions(pool), suggestClient }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 

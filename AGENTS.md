@@ -21,6 +21,7 @@ Study Groups is a web app where students create or join study groups for a cours
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Public `GET /health` returns 200 when PostgreSQL responds and 503 on failure. Check HTTP behavior with doubles using `node --test test/http/health.test.js`.
 - Build with `docker build -t studygroups:step45 .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
+- Optional Google login requires migration 004 and the three GOOGLE_* settings in `.env.example`. Existing accounts confirm their password before first linking. Use one process for the coursework MemoryStore and pending proofs. Focused doubles: `node --test test/http/google*.test.js test/services/google.test.js`.
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)

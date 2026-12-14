@@ -9,6 +9,10 @@
     message.hidden = false;
   }
 
+  if (new URLSearchParams(location.search).get("google") === "failed") {
+    showError("Google sign-in failed. Try again or use your password.");
+  }
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     message.hidden = true;

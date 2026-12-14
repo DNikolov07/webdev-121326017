@@ -313,3 +313,17 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Replaced conditional fallbacks with Node 22, npm ci, independent test, coverage and Docker jobs. Retained MCP and spec checks. Each database job verifies its own PostgreSQL service before resets.
 - Docker built from tracked inputs. A temporary cluster initialized under /tmp but sandbox socket restrictions blocked startup. No new suite results claimed. The independently verified baseline remains 224/224, 100% service lines, branches and functions, 99.47% overall lines.
 - No tests skipped. GitHub runs, merge protection and the separately approved demonstration remain with the supervisor.
+
+## Exercise 4 — Step 8 · Google sign-in
+
+- Wrote focused tests first, then added optional Google OIDC with state, nonce, S256 PKCE, signed ID-token validation and single-use five-minute proofs. Migration 004 adds a nullable unique Google subject.
+- Intentional security decision approved by the user. A verified Google email can outlive ownership of a third-party mailbox. Require an unambiguous existing account and its password before first linking. Subsequent sign-in uses the verified subject. No registration or email-based reassignment.
+- Both login paths regenerate and save the session. Production requires HTTPS behind one trusted proxy with Secure, HttpOnly, SameSite=Lax cookies. Keep MemoryStore and pending proofs in one process for coursework only. Restarts lose sessions and proofs, multiple instances cannot share them, and memory use can grow. A production rollout at scale needs shared sessions and atomic proof consumption.
+- 24 focused tests passed with doubles and locally signed fixtures. The new Google service reached 100% lines, branches and functions. No database runs, full coverage, live provider, Render or Neon verification. CI and existing thresholds unchanged.
+
+### Step 8 · Independent supervisor verification
+
+- The supervisor verified the local PostgreSQL listener and database OIDs. Both local coverage runs passed 234/234 tests each, with zero failures and zero skipped.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage reached 99.62% for lines, 97.65% for branches and 96.38% for functions.
+- Both coverage gates passed with exit code 0. The Exercise 3 checker passed 18/18 checks.
+- Production migration 004 on Neon and live Google authentication on Render remain pending.

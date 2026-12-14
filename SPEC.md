@@ -37,8 +37,7 @@ Study groups
 ## Auth
 <!-- Local sign-in plus at least one provider. Say how an account signing in both ways stays one account. -->
 - Local: e-mail and password, stored only as a bcrypt hash.
-- Provider: Sign in with Google, the authorization-code flow on the server, with `state` checked.
-- Linking: matched on Google's account id. If Google reports the e-mail as verified and it already belongs to a password account, Google is attached to that same account. An unverified Google e-mail is never linked, and no second row appears in `users`.
+- Optional Google sign-in uses the server authorization-code flow with state, nonce and PKCE S256. Only existing accounts can sign in. The first link requires a verified email, exactly one case-insensitive match and explicit confirmation with that account’s password. Later sign-ins use the verified Google subject. No new user is created or existing binding replaced.
 
 ## MCP tools
 <!-- At least three tools your own MCP server exposes over this project's data.
@@ -117,6 +116,10 @@ Where this code does not match its own layering: the check on the group id is sp
 - [AC-32] A member who is not the owner and asks for a suggestion gets 403 "Only the group owner can do this", and the model is never called.
 - [AC-33] Nothing is saved by a suggestion: `sessions` changes only when the owner presses "Schedule session", and the saved row then holds the plan as edited.
 
+### Google sign-in
+- [AC-34] An existing user confirms their password once to link a verified Google identity, then signs in by subject. Password sign-in remains available without Google configuration.
+- [AC-35] Pending users have no authenticated access. Invalid, expired, replayed or conflicting proofs grant no access and cannot replace a binding.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -153,6 +156,8 @@ Where this code does not match its own layering: the check on the group id is sp
 | AC-31 | `test/services/suggest.test.js` · "AC-31 an empty answer, or one with only blank lines or bare markers, is discarded: empty plan with the note" and "AC-31 an answer with six points is discarded: empty plan with the note" and "AC-31 an answer with one point over 200 characters is discarded: empty plan with the note" and "AC-31 a formatted plan over 1000 characters falls back even when each point fits" |
 | AC-32 | `test/http/suggest.test.js` · "AC-32 a member who is not the owner and asks for a plan gets 403 "Only the group owner can do this", and sessions is unchanged" · `test/services/suggest.test.js` · "AC-32 a member who is not the owner gets "Only the group owner can do this", even with an empty title, and the model is never called" |
 | AC-33 | `test/services/suggest.test.js` · "AC-33 a suggestion, successful or not, writes nothing to sessions" · `test/http/suggest.test.js` · "AC-33 a suggestion saves nothing: sessions is unchanged after several suggestions" and "AC-33 the owner who schedules with a plan gets 201 and the row holds the plan as edited, trimmed" · `test/services/sessions.test.js` · "AC-33 the owner schedules a session with a plan: the plan as edited is trimmed and written with the row" |
+| AC-34 | `test/services/google.test.js`, `test/http/google.test.js`, `test/http/googleClient.test.js` cover first link, later login and optional configuration. |
+| AC-35 | The same three suites cover verified claims, callback and confirmation failures, concurrent requests and session isolation. |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

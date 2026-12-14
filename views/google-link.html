@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Link Google · Study Groups</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page page--narrow">
+    <h1>Link Google</h1>
+    <p class="lead">Confirm your Study Groups password to use this Google account for future sign-ins.</p>
+    <form class="card stack" method="post" action="/auth/google/link">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <div class="field">
+        <label for="password">Study Groups password</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button class="button" type="submit">Link Google and sign in</button>
+      <a href="/login">Cancel</a>
+    </form>
+  </main>
+</body>
+</html>

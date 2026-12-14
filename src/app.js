@@ -8,6 +8,7 @@ const session = require('express-session');
 const bcrypt = require('bcrypt');
 const { createUsers } = require('./data/users');
 const { createGroups } = require('./data/groups');
+const { createGoogleRouter } = require('./routes/google');
 const { createAuthRouter } = require('./routes/auth');
 const { createGroupsRouter } = require('./routes/groups');
 const { createSessions } = require('./data/sessions');
@@ -15,7 +16,7 @@ const { createSessionsRouter } = require('./routes/sessions');
 
 // suggestClient is the model client for suggested plans. It is passed in, never read from the environment here,
 // so tests build an app without one and can never call the model.
-function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClient = null }) {
+function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClient = null, google = null, production = false, now = Date.now }) {
   if (!sessionSecret?.trim()) throw new Error('SESSION_SECRET is not set.');
 
   const app = express();
@@ -23,18 +24,24 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClien
 
   app.get('/health', healthHandler(createHealthCheck(pool)));
 
+  if (production) {
+    app.use((req, res, next) => req.secure ? next() : res.sendStatus(403));
+  }
+
   app.use(session({
     name: 'sid',
     secret: sessionSecret,
     resave: false,
-    saveUninitialized: false, // no cookie until someone has actually signed in (AC-13)
-    cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 1000 * 60 * 60 * 8 },
+    saveUninitialized: false, // only OAuth initiation or successful login creates a cookie
+    cookie: { httpOnly: true, sameSite: 'lax', secure: production ? true : 'auto', maxAge: 1000 * 60 * 60 * 8 },
   }));
 
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
 
   app.get('/', (req, res) => res.redirect(302, '/groups'));
-  app.use(createAuthRouter({ users: createUsers(pool), compare }));
+  const users = createUsers(pool);
+  app.use(createAuthRouter({ users, compare, google }));
+  if (google) app.use('/auth/google', createGoogleRouter({ users, compare, google, now }));
   const groups = createGroups(pool);
   app.use(createGroupsRouter({ groups }));
   app.use(createSessionsRouter({ groups, sessions: createSessions(pool), suggestClient }));

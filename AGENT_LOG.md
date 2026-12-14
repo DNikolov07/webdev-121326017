@@ -219,6 +219,16 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - AC-3 remains a separate outstanding requirement for organizer-only visibility of the member list. Exercise 3 searches combined test text for substrings, so `AC-30` can satisfy a search for `AC-3`. The 18/18 structural score cannot establish that the roster behavior works. Neither AC-3 nor the checker changed.
 - The eventual commit must include the three new untracked files `test/browser/groups.test.js`, `test/http/leave.test.js` and `test/services/leave.test.js` alongside the tracked changes.
 
+## Exercise 4 — Step 1: Environment configuration and test database isolation
+
+- **Investigation.** At `f992e78`, both required startup checks accepted whitespace. The template omitted two of eight inputs and implied OAuth was active. Comparing raw database URLs could miss equivalent targets or allow a remote reset.
+- **Tests first.** The student ran 44 new isolated tests in `test/config/`. Startup had 12 passes and 2 expected failures. Database selection had 6 passes and 24 expected failures. All 26 failures were expected.
+- **Approved changes.** The existing guards in `src/db.js` and `src/app.js` reject blank values while preserving nonblank inputs and error messages. `test/helpers/db.js` checks original paths and local database identity before pool creation, migration or seeding. A safe local override can accompany a hosted application URL. `.env.example` documents sources, adds `TEST_DATABASE_URL` and `SEED_PASSWORD`, and labels the public origin and OAuth settings deferred. Optional model fallback, authentication and MCP contracts remain unchanged.
+- **Isolated verification.** The agent received only file-level failures in the sandbox. Individually approved retries outside it passed both suites. The student also verified 14/14 startup and 30/30 database cases.
+- **Database preflight.** The student confirmed local PostgreSQL 15, with `postgres` owning port 5432 on `127.0.0.1` and `::1`. Read-only checks identified `studygroups` (OID 16384) and `studygroups_test` (OID 16390). The student cleared inherited settings and supplied an explicit local `TEST_DATABASE_URL` for tests and coverage.
+- **Student results.** All 200 tests passed, including the previous 156, with zero failures, skips or cancellations. Service lines, branches and functions reached 100%. Both coverage gates passed, the Exercise 3 structural checker scored 18/18 and `git diff --check` was clean. Empty and whitespace-only values for each of `SESSION_SECRET` and `DATABASE_URL` produced four exits with code 1 before listening. Errors named the variable without exposing values. Git ignored `.env`, listed no tracked copy and showed `.env.example` modified.
+- **Limits.** Startup checks presence only. Database availability and secret strength remain unchecked. URLs cannot prove physical identity through proxies or tunnels. OAuth is unimplemented and AC-3 remains deferred until after Exercise 4. Historical secret exposure has not been investigated. Production deployment remains unverified.
+
 ## What the agent did that I did not ask for
 
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:

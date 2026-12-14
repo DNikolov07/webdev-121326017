@@ -13,7 +13,7 @@ const { createSessionsRouter } = require('./routes/sessions');
 // suggestClient is the model client for suggested plans. It is passed in, never read from the environment here,
 // so tests build an app without one and can never call the model.
 function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClient = null }) {
-  if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
+  if (!sessionSecret?.trim()) throw new Error('SESSION_SECRET is not set.');
 
   const app = express();
   app.set('trust proxy', 1); // codespaces and Render sit behind a proxy that terminates https

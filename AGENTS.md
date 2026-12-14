@@ -15,8 +15,8 @@ Study Groups is a web app where students create or join study groups for a cours
 - Migrate: `npm run migrate` (applies `migrations/NNN_*.sql` once each, tracked in `schema_migrations`)
 - Seed: `npm run seed` (wipes and refills users, groups, memberships, sessions; demo password `studygroups-demo` or `SEED_PASSWORD`)
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
-- Test: `npm test` (needs Postgres running; uses `TEST_DATABASE_URL`, else `DATABASE_URL` with `_test` appended, and wipes and reseeds that database)
-- Coverage: `npm run coverage` (needs Postgres running, uses the test database)
+- Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
+- Coverage: `npm run coverage` (same preflight and destructive resets as tests)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)
 - MCP token: `npm run token -- <email>` (prints a token once for an existing user; only its hash is stored; `npm run seed` deletes all tokens)
 
@@ -53,6 +53,9 @@ that talks to the database directly is a second, unguarded way into your data: n
 - Adding a tool means adding a row to the table in `SPEC.md` too.
 
 ## Tests and coverage
+- Automated database tests and coverage may use only the disposable local `studygroups_test`. Never target Neon or another remote database. Never seed production with the test reset procedure.
+- Before destructive runs, verify that local PostgreSQL owns the listener on port 5432. Confirm the actual server and test database identity with a read-only check. If the application shares that cluster, verify distinct database names and OIDs. URL validation alone cannot establish physical identity through tunnels or proxies.
+- Keep an explicit `TEST_DATABASE_URL` for the verified target. Use `postgres://` or `postgresql://` with `localhost`, `127.0.0.1` or `[::1]`, port 5432 and exactly `/studygroups_test` without query or fragment. Only an omitted override allows derivation from local `/studygroups`. A blank override fails.
 - Every acceptance criterion in `SPEC.md` has an id like `AC-3`, and a test whose title contains that id.
 - The coverage gate runs in CI: 100% of the service layer, 80% overall.
 - A test is evidence. Changing a test so the code passes destroys the evidence.

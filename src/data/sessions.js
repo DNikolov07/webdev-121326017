@@ -10,6 +10,7 @@ const toSession = (r) => ({
   startsAt: r.starts_at.toISOString(),
 });
 
+// Reads may use a pool. Group transactions pass their locked client for all session writes.
 function createSessions(pool) {
   return {
     async existsAt(groupId, startsAt) {
@@ -42,7 +43,7 @@ function createSessions(pool) {
       return rows.map(({ id, title, place, starts_at: startsAt }) => ({ id, title, place, startsAt: startsAt.toISOString() }));
     },
 
-    // The session with the owner of its group, or null.
+    // The first lookup locates the parent. Deletion re-reads on the locked client before authorizing.
     async findWithOwner(sessionId) {
       const { rows } = await pool.query(
         `SELECT s.id, s.group_id, g.owner_id

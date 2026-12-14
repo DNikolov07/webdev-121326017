@@ -220,3 +220,21 @@ test('AC-58 editing moves public MCP listings and preserves the capacity rule', 
   assert.equal((await callTool(tokens.carla, 'join_group', { groupId: id })).isError, false);
   assert.equal((await apiGroupsFor('MA103'))[0].freePlaces, 0);
 });
+
+test('AC-67 closure updates tools without changing its contract', async () => {
+  const cookie = cookieFrom(await app.request('/api/login', { method: 'POST',
+    body: { email: 'ana@example.com', password: SEED_PASSWORD } }));
+  const html = await (await app.request('/groups', { cookie })).text();
+  const token = html.match(/id="close-csrf" value="([^"]+)"/)[1];
+  const id = await groupId('Algorithms exam prep');
+  const res = await fetch(app.base + '/api/groups/' + id + '/close', {
+    method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': token },
+  });
+  assert.equal(res.status, 200);
+  const listed = await callTool(tokens.carla, 'open_groups', { courseCode: 'CS201' });
+  assert.deepEqual(listed.structuredContent, { groups: [] });
+  assert.equal(textOf(listed), 'No study groups found for this course');
+  const joined = await callTool(tokens.carla, 'join_group', { groupId: id });
+  assert.equal(joined.isError, true);
+  assert.equal(textOf(joined), 'Group not found');
+});

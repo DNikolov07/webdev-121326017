@@ -84,6 +84,14 @@ Authenticated PUT /api/groups/:id accepts the same complete three fields as crea
 
 After commit, 200 returns a message and a group containing id, name, courseCode, maxMembers and freePlaces. Invalid fields return 400, unauthenticated requests 401, token or organizer failures 403, unavailable targets 404, oversized bodies 413 and non-JSON requests 415. Database failures use the generic 500 response.
 
+### Closing groups (Slice 5 Step 4)
+
+The organizer confirms closure on an active group card. The dialog explains that search, direct access, upcoming lists and all group changes become unavailable. CoLearn retains memberships and every existing session, including plans. It sends no notifications and offers no reopen action.
+
+`POST /api/groups/:id/close` takes the authenticated session user and decimal path ID only. Send the session’s dedicated close token in `X-CSRF-Token`. Success returns 200 with `{"message":"Group closed","group":{"id":42,"status":"closed"}}` for group 42. A repeated close returns 404. The existing active filters apply to HTTP and MCP.
+
+The service checks active status and ownership under the same parent row lock as joining, leaving and editing. Scheduling validates and inserts on that transaction’s client. Deletion locates the parent first, locks it, re-reads the session and checks the locked owner before removal. A prior committed change stands. A writer waiting behind closure sees a closed group. Suggestions run outside write transactions and cannot save sessions.
+
 ### Screen rendering (Exercise 4)
 
 | Screen | Rendering strategy | Reason | What the user sees while waiting |
@@ -157,9 +165,9 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-23] The owner of a group who schedules a session with a title, a place and a start time in the future gets 201, and one row for that group appears in `sessions`.
 - [AC-24] A session with an empty title, an empty place or a start time in the past is refused with 400 and a readable message, and no row is added.
 - [AC-25] Scheduling a session at the same start time as another session of the same group gets 409 "There is already a session at that time", and no second row appears.
-- [AC-26] A signed-in member who is not the owner and tries to schedule or delete a session gets 403 "Only the group owner can do this", and `sessions` is unchanged.
-- [AC-27] The owner who deletes a session gets 204, the session is gone from the group page, and no row for it remains in `sessions`.
-- [AC-28] The MCP tool `my_upcoming_sessions` returns the upcoming sessions, with time and place, of every group the token's owner belongs to, sorted by start time, with no past session and no session of a group they are not in.
+- [AC-26] A signed-in member who is not the owner and tries to schedule or delete a session in an active group gets 403 "Only the group owner can do this", and `sessions` is unchanged.
+- [AC-27] The owner who deletes a session in an active group gets 204, the session is gone from the group page, and no row for it remains in `sessions`.
+- [AC-28] The MCP tool `my_upcoming_sessions` returns the upcoming sessions, with time and place, of every active group the token's owner belongs to, sorted by start time, with no past session and no session of a group they are not in.
 
 ### Slice 4b: suggested session plan (the model feature)
 - [AC-29] The owner who presses "Suggest plan" with a title and notes gets a plan of one to five short bullet points in the plan field, which they can edit before saving; only the title and the notes are sent to the model, nothing about any member.
@@ -200,6 +208,19 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-56] Joining and reducing capacity serialize on the same lock in both orders. Failed transactions leave no partial update.
 - [AC-57] The form announces saving, prevents duplicate saves, preserves drafts on failure and never automatically retries. Successful changes refresh values and ordering, preserve search and leave a working confirmation link even when filtered out or refresh fails.
 - [AC-58] HTTP and MCP agree on updated names, courses and free places. Default list and MCP response shapes stay unchanged. MCP exposes no organizer metadata or edit tool.
+
+### Slice 5 Step 4 — Close study groups
+
+- [AC-59] Only active organizer cards offer Close group, including full and filtered groups.
+- [AC-60] The labeled dialog names the group and consequences. Cancel has initial focus. Cancel and Escape restore focus without writes. Open drafts are protected.
+- [AC-61] Signed-out and pending users receive 401. Wrong, missing and cross-session tokens receive 403. Password and Google sessions issue separate close tokens.
+- [AC-62] Active non-organizers receive 403. Invalid, missing and closed targets receive 404. Refusals write nothing.
+- [AC-63] A confirmed organizer close returns 200 and changes only status, retaining identity, membership and session data.
+- [AC-64] Closed groups disappear from active searches. Detail API, join, edit and leave return 404. Direct pages display Group not found.
+- [AC-65] Close serializes with join, edit, leave and another close in both orders. Rollback preserves records.
+- [AC-66] Closed groups refuse scheduling and suggestions with 404 before model use. Deletion returns 404 Session not found. Both session writes serialize with close.
+- [AC-67] MCP open_groups and my_upcoming_sessions omit closed groups. join_group returns Group not found. Tool contracts stay unchanged.
+- [AC-68] The UI prevents duplicate submissions, announces outcomes, preserves search and handles stale or uncertain results and failed refreshes without retrying writes.
 
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
@@ -262,6 +283,16 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-56 | `test/http/editGroup.test.js` verifies blocking and rollback. `test/services/editGroup.test.js` checks error propagation. |
 | AC-57 | `test/browser/groups.test.js` checks duplicate submission, failures, filter, order and confirmation. |
 | AC-58 | `test/http/editGroup.test.js` and `test/mcp/tools.test.js` check response compatibility and updated listings. |
+| AC-59 | `test/browser/groups.test.js` |
+| AC-60 | `test/browser/groups.test.js` |
+| AC-61 | `test/http/closeGroup.test.js`, `test/http/google.test.js` |
+| AC-62 | `test/services/closeGroup.test.js`, `test/http/closeGroup.test.js` |
+| AC-63 | `test/services/closeGroup.test.js`, `test/http/closeGroup.test.js` |
+| AC-64 | `test/http/closeGroup.test.js`, `test/browser/group.test.js` |
+| AC-65 | `test/services/closeGroup.test.js`, `test/http/closeGroup.test.js` |
+| AC-66 | `test/http/closeGroup.test.js`, `test/services/sessions.test.js`, `test/http/sessions.test.js`, `test/http/suggest.test.js` |
+| AC-67 | `test/mcp/tools.test.js`, `test/mcp/sessions.test.js` |
+| AC-68 | `test/browser/groups.test.js` |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

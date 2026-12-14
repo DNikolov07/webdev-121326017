@@ -474,3 +474,16 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.67% for lines, 97.53% for branches and 96.23% for functions. The Exercise 3 checker passed 18/18 checks.
 - The student confirmed that all 16 manual browser checklist items passed.
 - The last valid concurrent organizer edit wins. Already-open tabs can display stale information until refreshed. Live Google verification remains pending.
+
+## Slice 5 — Step 4 · Close study groups
+
+- AC-59 through AC-68 cover organizer-only closure of active study groups. The Close group dialog explains the consequences and requires explicit confirmation. POST /api/groups/:id/close uses the signed-in identity and a dedicated session-bound closeGroupCsrf token for both password and Google sign-in.
+- The service verifies organizer ownership under lock and changes only the group status to closed. Group identity, memberships and all past and future session records and plans are preserved. Closed groups disappear from active searches and upcoming session lists.
+- Closure shares the parent group row lock with joining, editing, leaving, another close, scheduling and session deletion. Deletion re-reads the session after acquiring the lock. All 12/12 real PostgreSQL concurrency tests passed. Independent connections and pg_blocking_pids confirmed blocking in both orders for each operation.
+- Before destructive tests, verified that local PostgreSQL owned the port 5432 listeners. Read-only checks confirmed cluster identifier 7718851530242439861 and distinct OIDs for studygroups (16384) and studygroups_test (16390). Only the disposable studygroups_test database was reset.
+- An injected failure after a real status update triggered rollback and client release. A separate read confirmed that the group, memberships and sessions matched the original snapshot.
+- The RED baseline recorded 85 passed and 24 failed. The first implementation run exposed an error in the new close-before-leave assertion. It omitted the second member added during setup. The corrected assertion compares all membership rows with the pre-close snapshot when closure wins.
+- An early Exercise 3 checker run failed under sandbox restrictions. It reported 16/18 checks, with socket access blocked and Git history undetected. The final run with verified local database overrides passed 18/18 checks.
+- The final focused suite passed 109/109 and the full suite passed 297/297. Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.68% for lines, 97.56% for branches and 96.39% for functions.
+- The student confirmed that all 15 manual browser checklist items passed.
+- CoLearn offers no reopening, history viewer or automatic cancellation notifications. Already-open tabs can display stale information until refreshed. Live Google verification remains pending. Automated Google tests used doubles.

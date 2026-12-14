@@ -39,6 +39,23 @@ const isOwner = (group, userId) => group.ownerId === userId;
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
 
+class CloseGroupError extends Error {
+  constructor(code) {
+    super(code === 'not_found' ? JOIN_MESSAGES.not_found : 'Only the organizer can close this group.');
+    this.name = 'CloseGroupError';
+    this.code = code;
+  }
+}
+
+async function closeGroup({ groups }, { groupId, userId }) {
+  if (!validGroupId(groupId)) throw new CloseGroupError('not_found');
+  return groups.inGroupTransaction(groupId, async tx => {
+    if (!tx.group || tx.group.status !== 'active') throw new CloseGroupError('not_found');
+    if (!isOwner(tx.group, userId)) throw new CloseGroupError('forbidden');
+    return { message: 'Group closed', group: await tx.close() };
+  });
+}
+
 class CreateGroupError extends Error {
   constructor(message, field) {
     super(message);
@@ -195,4 +212,4 @@ async function leaveGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { editGroup, EditGroupError, createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };
+module.exports = { closeGroup, CloseGroupError, editGroup, EditGroupError, createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };

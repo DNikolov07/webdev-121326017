@@ -146,3 +146,21 @@ test('AC-28 my_upcoming_sessions without a valid token is refused and changes no
   }
   assert.equal(await totalRows(), totalBefore);
 });
+
+test('AC-67 closure updates sessions without changing its contract', async () => {
+  const cookie = cookieFrom(await app.request('/api/login', { method: 'POST',
+    body: { email: 'ana@example.com', password: SEED_PASSWORD } }));
+  const html = await (await app.request('/groups', { cookie })).text();
+  const token = html.match(/id="close-csrf" value="([^"]+)"/)[1];
+  const id = await idOf('Algorithms exam prep');
+  await pool.query("INSERT INTO sessions(group_id,title,place,starts_at) VALUES ($1,'Hidden','Hall','2097-01-01')", [id]);
+  const before = (await upcomingFor(tokens.boris)).structuredContent.sessions;
+  assert.ok(before.some(s => s.groupId === id) && before.some(s => s.groupId !== id));
+  const res = await fetch(app.base + '/api/groups/' + id + '/close', {
+    method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': token },
+  });
+  assert.equal(res.status, 200);
+  const result = await upcomingFor(tokens.boris);
+  assert.deepEqual(result.structuredContent.sessions, before.filter(s => s.groupId !== id));
+  assert.doesNotMatch(textOf(result), /Algorithms exam prep/);
+});

@@ -21,6 +21,8 @@ function element(tag) {
     setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; },
     addEventListener(type, fn) { this.events[type] = fn; },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
     focus() { this.focused = true; },
   };
 }
@@ -56,7 +58,7 @@ async function screen(first = full) {
     page.requests.push([String(url), options.method || 'GET']);
     return page.answers.shift();
   };
-  runInNewContext(script, { document, fetch, window: { confirm, location }, confirm, URLSearchParams, AbortController });
+  runInNewContext(script, { document, fetch, window: { confirm, location }, confirm, URLSearchParams, AbortController, setTimeout, clearTimeout });
   await settle();
   return page;
 }
@@ -315,4 +317,61 @@ test('AC-50 AC-57 same IDs refresh in server order with updated title and capaci
   assert.deepEqual(page.list.children.map(card => card.children[0].textContent), ['Zeta', 'Zulu']);
   await page.fire(page.button('Edit group'));
   assert.equal(e['create-capacity'].value, '6');
+});
+
+test('AC-59 AC-60 full organizer card protects drafts, describes closure and focuses Cancel', async () => {
+  assert.equal((await screen()).button('Close group'), undefined);
+  const page = await screen({ ...owned, groups: [{ ...group, name: '<img>' }] });
+  const e = page.elements;
+  const trigger = page.button('Close group');
+  assert.ok(trigger);
+  await page.fire(page.button('Edit group'));
+  assert.equal(trigger.disabled, true);
+  await page.fire(e['create-cancel']);
+  for (const escape of [true, false]) {
+    await page.fire(trigger);
+    assert.equal(e['close-dialog'].open, true);
+    assert.equal(e['close-cancel'].focused, true);
+    assert.match(e['close-heading'].textContent, /<img>.*MA102/);
+    assert.match(html, /aria-describedby="close-warning"/);
+    assert.match(html, /memberships and session records/);
+    if (escape) await page.fire(e['close-dialog'], 'cancel');
+    else await page.fire(e['close-cancel']);
+    assert.equal(trigger.focused, true);
+    assert.equal(e['close-dialog'].open, false);
+  }
+  assert.equal(page.requests.length, 1);
+});
+
+test('AC-68 close submits once and retains success and filter across failed refresh', async () => {
+  const page = await screen();
+  const e = page.elements;
+  page.answers.push(reply(owned));
+  await page.search('MA102');
+  await page.fire(page.button('Close group'));
+  e['close-csrf'].value = 'dedicated';
+  const pending = Promise.withResolvers();
+  page.answers.push(pending.promise, reply({}, 500));
+  await page.fire(e['close-confirm']);
+  await page.fire(e['close-confirm']);
+  assert.equal(page.lastOptions.headers['X-CSRF-Token'], 'dedicated');
+  assert.deepEqual(page.requests.slice(2), [['/api/groups/3/close', 'POST']]);
+  pending.resolve(reply({ message: 'Group closed', group: { id: 3, status: 'closed' } }));
+  await settle();
+  assert.equal(e['close-result'].textContent, 'Group closed');
+  assert.equal(e['close-result'].focused, true);
+  assert.deepEqual(page.requests[3], ['/api/groups?courseCode=MA102', 'GET']);
+});
+
+test('AC-68 uncertain response and stale target recover without repeating the mutation', async () => {
+  for (const status of [403, 404, 500]) {
+    const page = await screen(owned);
+    await page.fire(page.button('Close group'));
+    page.answers.push(reply({}, status), reply(empty));
+    await page.fire(page.elements['close-confirm']);
+    assert.equal(page.requests.filter(([, method]) => method === 'POST').length, 1);
+    assert.ok(page.elements['close-result'].textContent);
+    assert.equal(page.elements['create-toggle'].disabled, false);
+    if (status === 404) assert.equal(page.list.children.length, 0);
+  }
 });

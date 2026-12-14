@@ -229,3 +229,16 @@ test('AC-53 Google pending cannot edit, confirmed organizer can edit only their 
   owner = 9;
   assert.equal((await edit(session, token)).status, 403);
 });
+
+test('AC-61 pending Google session cannot close and linked session has a separate token', async t => {
+  const { get, pending } = await fixture(t);
+  const { sid, csrf } = await pending();
+  const close = (session, token) => get('/api/groups/0/close', session, undefined, { 'X-CSRF-Token': token }, 'POST');
+  assert.equal((await close(sid, csrf)).status, 401);
+  const session = cookie(await get('/auth/google/link', sid, new URLSearchParams({ csrf, password: 'ok' })));
+  const html = await (await get('/groups', session)).text();
+  const token = html.match(/id="close-csrf" value="([^"]+)"/)[1];
+  assert.match(token, /^[\w-]{43}$/);
+  assert.equal((await close(session, html.match(/id="edit-csrf" value="([^"]+)"/)[1])).status, 403);
+  assert.equal((await close(session, token)).status, 404);
+});

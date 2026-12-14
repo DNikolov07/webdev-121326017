@@ -204,3 +204,19 @@ a.brand:hover { text-decoration: underline; }
 .group-card__edit:disabled, #create-toggle:disabled { cursor: default; }
 .group-card__edit:focus-visible { outline-color: var(--color-accent); }
 #create-panel { scroll-margin-block: var(--space-3); }
+
+#close-dialog {
+  width: min(30rem, 92vw);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+#close-dialog::backdrop { background: rgb(27 31 36 / 55%); }
+#close-heading { margin-top: 0; }
+.close-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.close-actions .button { flex: 1 1 9rem; }
+.button--danger { background: var(--color-error); color: var(--color-surface); }
+.group-card__close { color: var(--color-error); }
+#close-result:not(:empty), #close-progress:not(:empty) { display: block; margin-block: var(--space-3); }

@@ -25,6 +25,7 @@ CoLearn is a web app where students create or join study groups for a course and
 - Optional Google login requires migration 004 and the three GOOGLE_* settings in `.env.example`. Existing accounts confirm their password before first linking. Use one process for the coursework MemoryStore and pending proofs. Focused doubles: `node --test test/http/google*.test.js test/services/google.test.js`.
 - Group creation uses POST /api/groups with a separate per-session CSRF token. New capacity is 1–100 including the organizer. Insert the group and organizer membership in one transaction.
 - PUT /api/groups/:id uses a dedicated edit CSRF token. Authorize the active group organizer and count members inside the same row lock as joins and leaves. Creation and editing share validation.
+- POST /api/groups/:id/close requires closeGroupCsrf and the active organizer. Change only status. Serialize close, join, leave, edit, scheduling and session deletion on the parent group row. Re-read the session after locking for deletion. Keep model calls outside transactions.
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)

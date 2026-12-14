@@ -80,46 +80,52 @@ function futureStart(value, now) {
  * @throws {SessionError}
  */
 async function scheduleSession(deps, { userId, groupId, title, place, startsAt, plan }) {
-  const { groups, sessions } = deps;
-  const group = await activeGroup(groups, groupId);
-  if (group.ownerId !== userId) throw new SessionError('forbidden');
+  if (!validId(groupId)) throw new SessionError('group_not_found');
+  return deps.groups.inGroupTransaction(groupId, async ({ group, sessions }) => {
+    if (!group || group.status !== 'active') throw new SessionError('group_not_found');
+    if (group.ownerId !== userId) throw new SessionError('forbidden');
 
-  const cleanTitle = requiredText(title, 'Title', TITLE_MAX);
-  const cleanPlace = requiredText(place, 'Place', PLACE_MAX);
-  const cleanPlan = optionalPlan(plan);
-  const when = futureStart(startsAt, timeNow(deps));
+    const cleanTitle = requiredText(title, 'Title', TITLE_MAX);
+    const cleanPlace = requiredText(place, 'Place', PLACE_MAX);
+    const cleanPlan = optionalPlan(plan);
+    const when = futureStart(startsAt, timeNow(deps));
 
-  if (await sessions.existsAt(group.id, when)) throw new SessionError('duplicate');
-  let row;
-  try {
-    row = await sessions.insert({
-      groupId: group.id, title: cleanTitle, place: cleanPlace, startsAt: when, ...(cleanPlan === null ? {} : { plan: cleanPlan }),
-    });
-  } catch (err) {
-    // The unique constraint on (group_id, starts_at) is the last line of defence against two at once.
-    if (err.code === '23505') throw new SessionError('duplicate');
-    throw err;
-  }
-  return {
-    message: SCHEDULED,
-    session: { id: row.id, groupId: row.groupId, title: row.title, place: row.place, startsAt: row.startsAt },
-  };
+    if (await sessions.existsAt(group.id, when)) throw new SessionError('duplicate');
+    let row;
+    try {
+      row = await sessions.insert({
+        groupId: group.id, title: cleanTitle, place: cleanPlace, startsAt: when, ...(cleanPlan === null ? {} : { plan: cleanPlan }),
+      });
+    } catch (err) {
+      // The unique constraint on (group_id, starts_at) is the last line of defence against two at once.
+      if (err.code === '23505') throw new SessionError('duplicate');
+      throw err;
+    }
+    return {
+      message: SCHEDULED,
+      session: { id: row.id, groupId: row.groupId, title: row.title, place: row.place, startsAt: row.startsAt },
+    };
+  });
 }
 
 /**
- * Removes a session. Only the owner of its group may.
- * @param {{sessions: object}} deps
+ * Removes a session. Only the owner of its active group may.
+ * @param {{groups: object, sessions: object}} deps
  * @param {{userId: number, sessionId: number}} input
  * @returns {Promise<void>}
  * @throws {SessionError}
  */
-async function deleteSession({ sessions }, { userId, sessionId }) {
+async function deleteSession({ groups, sessions }, { userId, sessionId }) {
   if (!validId(sessionId)) throw new SessionError('session_not_found');
   const session = await sessions.findWithOwner(sessionId);
   if (!session) throw new SessionError('session_not_found');
-  if (session.ownerId !== userId) throw new SessionError('forbidden');
-  // Another request may have removed it between the lookup and now.
-  if ((await sessions.remove(sessionId)) === 0) throw new SessionError('session_not_found');
+  return groups.inGroupTransaction(session.groupId, async tx => {
+    if (!tx.group || tx.group.status !== 'active') throw new SessionError('session_not_found');
+    const current = await tx.sessions.findWithOwner(sessionId);
+    if (!current || current.groupId !== tx.group.id) throw new SessionError('session_not_found');
+    if (tx.group.ownerId !== userId) throw new SessionError('forbidden');
+    if ((await tx.sessions.remove(sessionId)) === 0) throw new SessionError('session_not_found');
+  });
 }
 
 /**

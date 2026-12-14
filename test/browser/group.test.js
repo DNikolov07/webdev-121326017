@@ -17,3 +17,15 @@ test('AC-36 group details retain CoLearn in the loaded tab title', async () => {
   await settle();
   assert.equal(document.title, 'Algorithms · CoLearn');
 });
+
+test('AC-64 direct closed group URL displays the missing group message', async () => {
+  const elements = {};
+  const document = { getElementById: id => elements[id] ??= { addEventListener() {}, setAttribute() {} } };
+  const fetch = async () => ({ status: 404, json: async () => ({ error: 'Group not found' }) });
+  runInNewContext(readFileSync(require.resolve('../../public/group.js'), 'utf8'), {
+    document, fetch, window: { location: { pathname: '/groups/1' } },
+  });
+  await settle();
+  assert.equal(elements['group-error-text'].textContent, 'Group not found');
+  assert.equal(elements['group-error'].hidden, false);
+});

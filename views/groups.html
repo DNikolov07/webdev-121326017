@@ -16,6 +16,24 @@
     </div>
     <p class="lead">Active study groups and how many places are still free.</p>
 
+    <input type="hidden" id="close-csrf" value="{{closeGroupCsrf}}">
+    <dialog id="close-dialog" aria-labelledby="close-heading" aria-describedby="close-warning">
+      <h2 id="close-heading"></h2>
+      <div id="close-warning">
+        <p>The group will disappear from search and its page will become unavailable.
+          Nobody can join, leave, edit the group, or schedule or delete sessions.</p>
+        <p>Upcoming sessions will disappear from members’ lists.
+          CoLearn keeps the group, memberships and session records.</p>
+        <p><strong>You can’t reopen the group in CoLearn.</strong></p>
+      </div>
+      <div class="close-actions">
+        <button id="close-cancel" type="button" class="button button--secondary" autofocus>Cancel</button>
+        <button id="close-confirm" type="button" class="button button--danger">Close group</button>
+      </div>
+      <span id="close-progress" role="status" tabindex="-1"></span>
+    </dialog>
+    <div id="close-result" role="status" tabindex="-1"></div>
+
     <section id="create-panel" class="card" aria-labelledby="create-heading" hidden>
       <h2 id="create-heading">Create a study group</h2>
       <form id="create-form" class="stack" novalidate>

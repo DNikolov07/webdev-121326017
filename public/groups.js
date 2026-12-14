@@ -1,5 +1,5 @@
 // Groups screen: loading, empty, error and success states for the list of active study groups,
-// creation, organizer editing and membership actions.
+// creation, organizer editing and closure and membership actions.
 (() => {
   const list = document.getElementById('groups-list');
   const status = document.getElementById('groups-status');
@@ -56,9 +56,16 @@
       button.setAttribute('aria-controls', 'create-panel');
       button.addEventListener('click', () => editor.open({ ...group, maxMembers }));
       showFreePlaces(free, group.freePlaces);
-      li.append(name, course, link, free, button);
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'button button--secondary group-card__close';
+      closeButton.textContent = 'Close group';
+      closeButton.setAttribute('aria-describedby', name.id);
+      closeButton.setAttribute('aria-haspopup', 'dialog');
+      closeButton.addEventListener('click', () => editor.confirmClose(group));
+      li.append(name, course, link, free, button, closeButton);
       cards.set(group.id, {
-        group, maxMembers, editButton: button,
+        group, maxMembers, editButton: button, closeButton,
         update: count => showFreePlaces(free, count),
       });
       return li;
@@ -263,6 +270,81 @@
     let busy = false;
     let openDraft = false;
     let editingId = null;
+    let closingId = null;
+    let closing = false;
+    const dialog = document.getElementById('close-dialog');
+    const cancelClose = document.getElementById('close-cancel');
+    const confirmButton = document.getElementById('close-confirm');
+    const closeResult = document.getElementById('close-result');
+    const closeProgress = document.getElementById('close-progress');
+
+    function confirmClose(group) {
+      if (openDraft || closingId !== null) return;
+      closingId = group.id;
+      closeResult.textContent = '';
+      document.getElementById('close-heading').textContent = `Close “${group.name}” (${group.courseCode})?`;
+      syncButtons();
+      dialog.showModal();
+      cancelClose.focus();
+    }
+
+    function dismiss(event) {
+      event.preventDefault();
+      if (closing) return;
+      const trigger = cards.get(closingId)?.closeButton ?? toggle;
+      closingId = null;
+      syncButtons();
+      dialog.close();
+      trigger.focus();
+    }
+
+    cancelClose.addEventListener('click', dismiss);
+    dialog.addEventListener('cancel', dismiss);
+    confirmButton.addEventListener('click', async () => {
+      if (closing || closingId === null) return;
+      const id = closingId;
+      closing = true;
+      cancelClose.disabled = confirmButton.disabled = true;
+      closeProgress.textContent = 'Closing group…';
+      closeProgress.focus();
+      let response, body;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        response = await fetch('/api/groups/' + id + '/close', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': document.getElementById('close-csrf').value },
+          signal: controller.signal,
+        });
+        if (response.status === 200) body = await response.json();
+      } catch {
+        // A dropped response may follow a commit. Never repeat the write.
+      } finally {
+        clearTimeout(timeout);
+      }
+      closing = false;
+      closingId = null;
+      cancelClose.disabled = confirmButton.disabled = false;
+      closeProgress.textContent = '';
+      syncButtons();
+      dialog.close();
+      if (response?.status === 401) return window.location.assign('/login');
+      const closed = body?.group?.id === id && body.group.status === 'closed';
+      if (closed || response?.status === 404) {
+        closeResult.textContent = closed ? 'Group closed' : 'Group not found';
+        if (link.getAttribute('href') === '/groups/' + id) {
+          link.hidden = true;
+          link.removeAttribute('href');
+          success.textContent = '';
+        }
+        load(false);
+      } else {
+        closeResult.textContent = response?.status === 403
+          ? 'Close request refused. Reload the page to check your access.'
+          : 'Could not confirm closure. Check the list before trying again.';
+      }
+      closeResult.focus();
+    });
 
     function clearError() {
       error.hidden = true;
@@ -286,17 +368,18 @@
     }
 
     function syncButtons() {
-      toggle.disabled = openDraft;
+      toggle.disabled = openDraft || closingId !== null;
       toggle.setAttribute('aria-expanded', String(openDraft && editingId === null));
       for (const [id, card] of cards) {
         if (!card.editButton) continue;
-        card.editButton.disabled = openDraft;
+        card.closeButton.disabled = card.editButton.disabled = toggle.disabled;
         card.editButton.setAttribute('aria-expanded', String(editingId === id));
       }
     }
 
     function open(group) {
-      if (openDraft) return;
+      if (openDraft || closingId !== null) return;
+      closeResult.textContent = '';
       openDraft = true;
       editingId = group?.id ?? null;
       byId('heading').textContent = group ? 'Edit study group' : 'Create a study group';
@@ -391,7 +474,7 @@
       load(!editing);
     });
 
-    return { open, syncButtons };
+    return { open, syncButtons, confirmClose };
   }
 
   const editor = setupGroupForm();

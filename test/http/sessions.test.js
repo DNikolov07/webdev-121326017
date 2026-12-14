@@ -243,3 +243,14 @@ test('AC-27 removing a session that does not exist, or with a malformed id, gets
   }
   assert.equal(await totalRows(), totalBefore);
 });
+
+test('AC-66 closed sessions cannot be deleted by ID, even by the organizer', async () => {
+  const { rows } = await pool.query(
+    "INSERT INTO sessions(group_id,title,place,starts_at) VALUES ($1,'Keep','Hall','2095-05-01') RETURNING id", [closedId]);
+  for (const cookie of Object.values(cookies)) {
+    const response = await app.request('/api/sessions/' + rows[0].id, { cookie, method: 'DELETE' });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'Session not found' });
+  }
+  assert.equal((await pool.query('SELECT id FROM sessions WHERE id=$1', [rows[0].id])).rowCount, 1);
+});

@@ -3,7 +3,7 @@ const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
 const {
-  createGroup, CreateGroupError, editGroup, EditGroupError, listGroupsForViewer,
+  closeGroup, CloseGroupError, createGroup, CreateGroupError, editGroup, EditGroupError, listGroupsForViewer,
   joinGroup, JoinError, leaveGroup, LeaveError,
 } = require('../services/groups');
 
@@ -67,6 +67,23 @@ function createGroupsRouter({ groups }) {
   });
 
   // The student is always the signed-in user from the session, never someone named in the request.
+  router.post('/api/groups/:id/close', requireApiAuth, async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const token = req.session.closeGroupCsrf;
+    if (!token || req.get('X-CSRF-Token') !== token) {
+      return res.status(403).json({ error: 'Reload the page before closing this group.' });
+    }
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Group not found' });
+    try {
+      res.json(await closeGroup({ groups }, { userId: req.session.userId, groupId: Number(req.params.id) }));
+    } catch (err) {
+      if (err instanceof CloseGroupError) {
+        return res.status(err.code === 'not_found' ? 404 : 403).json({ error: err.message });
+      }
+      next(err);
+    }
+  });
+
   router.post('/api/groups/:id/join', requireApiAuth, async (req, res, next) => {
     // Digits only: Number() would also read "0x2" or "1e1" as a group id.
     if (!/^\d+$/.test(req.params.id)) {

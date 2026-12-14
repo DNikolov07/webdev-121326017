@@ -141,3 +141,13 @@ test('AC-33 a plan over 1000 characters, or one that is not text, gets 400 with 
   }
   assert.equal(await totalRows(), totalBefore);
 });
+
+test('AC-66 closed groups refuse suggestions before generating a plan', async () => {
+  const { suggestPlan } = require('../../src/services/suggest');
+  const { createGroups } = require('../../src/data/groups');
+  let calls = 0;
+  const client = { async generate() { calls++; } };
+  await assert.rejects(suggestPlan({ groups: createGroups(pool), client },
+    { userId: 1, groupId: closedId, title: 'Review' }), { code: 'group_not_found' });
+  assert.equal(calls, 0);
+});

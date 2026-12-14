@@ -1,5 +1,7 @@
 // Data access for study groups. The only file that writes SQL about groups.
 
+const { createSessions } = require('./sessions');
+
 function createGroups(pool) {
   return {
     async insertWithOwner({ name, courseCode, maxMembers, ownerId }) {
@@ -83,6 +85,14 @@ function createGroups(pool) {
 
         const result = await fn({
           group,
+          sessions: createSessions(client),
+          async close() {
+            const result = await client.query(
+              "UPDATE groups SET status = 'closed' WHERE id = $1 RETURNING id, status", [groupId],
+            );
+            if (result.rowCount !== 1) throw new Error('Expected one group to close');
+            return result.rows[0];
+          },
           async isMember(userId) {
             const { rowCount } = await client.query(
               'SELECT 1 FROM memberships WHERE group_id = $1 AND user_id = $2',

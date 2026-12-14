@@ -18,6 +18,7 @@ const group = (over = {}) => ({
 function fakeDeps({ g = group(), taken = [], insertError, session, removed = 1, upcoming = [], mine = [] } = {}) {
   const calls = { findById: [], existsAt: [], insert: [], listUpcomingForGroup: [], findWithOwner: [], remove: [], listUpcomingForUser: [] };
   const groups = {
+    async inGroupTransaction(id, work) { return work({ group: await this.findById(id), sessions }); },
     async findById(id) { calls.findById.push(id); return g && g.id === id ? g : null; },
   };
   const sessions = {
@@ -270,4 +271,17 @@ test('AC-28 without a clock passed in, the real time is used', async () => {
   assert.deepEqual(await listUpcomingSessionsForUser(deps, { userId: MEMBER }), []);
   const [, now] = calls.listUpcomingForUser[0];
   assert.ok(now instanceof Date && now.getTime() >= before && now.getTime() <= Date.now());
+});
+
+test('AC-66 deletion checks parent and re-reads the session under lock', async () => {
+  for (const g of [null, group({ status: 'closed' }), group()]) {
+    for (const current of [null, { ...stored, groupId: 6 }]) {
+      const { deps, calls } = fakeDeps({ session: stored, g });
+      let reads = 0;
+      deps.sessions.findWithOwner = async () => ++reads === 1 ? stored : current;
+      await refusal(deleteSession(deps, { userId: OWNER, sessionId: 7 }), 'session_not_found');
+      if (g?.status === 'active') assert.equal(reads, 2);
+      assert.deepEqual(calls.remove, []);
+    }
+  }
 });

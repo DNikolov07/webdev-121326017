@@ -41,15 +41,17 @@ It prints one line per check. Fix the failures yourself: the agent may explain a
 npm run --silent mcp
 
 It reads `.env` if there is one. `initialize`, `tools/list`, `find_lecture` and `search_lectures` need nothing else.
-The project tools `open_groups` and `join_group` act as one user and need two values:
+The project tools `open_groups`, `join_group` and `my_upcoming_sessions` act as one user and need two values:
 
-- `DATABASE_URL`: the app's database, migrated (`npm run migrate`, which includes `002_mcp_tokens.sql`).
+- `DATABASE_URL`: the app's database, migrated (`npm run migrate`, which includes `002_mcp_tokens.sql` and `003_sessions.sql`).
 - `MCP_TOKEN`: create one for an existing user with `npm run token -- carla@example.com`. It is printed once;
   only its SHA-256 hash is stored, in `mcp_tokens`. Running `npm run seed` empties `users` and so deletes every token.
 
-Without a valid token both project tools answer "A valid MCP_TOKEN is required". Without a database they answer
-"Could not reach the database right now". The server keeps running in both cases. Both tools call the same service
-functions as the HTTP API (`listActiveGroups` and `joinGroup` in `src/services/groups.js`) and return their messages unchanged.
+Without a valid token every project tool answers "A valid MCP_TOKEN is required". Without a database they answer
+"Could not reach the database right now". The server keeps running in both cases. Each tool calls the same service
+functions as the HTTP API (`listActiveGroups` and `joinGroup` in `src/services/groups.js`, `listUpcomingSessionsForUser`
+in `src/services/sessions.js`) and returns their messages unchanged. `my_upcoming_sessions` takes no arguments and lists
+the upcoming sessions of every group the token's owner is a member of, soonest first, or "You have no upcoming study sessions".
 
 ## Session transcript
 <!-- Paste one full session: initialize, the reply, tools/list, one good tools/call, one that fails. -->

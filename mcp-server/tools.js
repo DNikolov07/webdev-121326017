@@ -1,14 +1,16 @@
-// The project's MCP tools: open_groups and join_group.
+// The project's MCP tools: open_groups, join_group and my_upcoming_sessions.
 // Each tool calls the same service function the HTTP API calls, so the same rules and messages apply.
 // The caller is the owner of MCP_TOKEN, checked on every call. Nothing here talks to the database:
 // the data layer is handed in through getDeps, which server.js builds only when a project tool is first called.
 const { listActiveGroups, joinGroup, JoinError } = require('../src/services/groups');
+const { listUpcomingSessionsForUser, SessionError } = require('../src/services/sessions');
 const { userIdForToken, TokenError } = require('../src/services/tokens');
 
 // Shown when the database cannot be reached or something else goes wrong. The details go to stderr only.
 const UNAVAILABLE = 'Could not reach the database right now';
 const NO_GROUPS = 'No study groups found for this course';
 const COURSE_REQUIRED = 'courseCode is required';
+const NO_SESSIONS = 'You have no upcoming study sessions';
 
 const projectTools = [
   {
@@ -28,6 +30,11 @@ const projectTools = [
       properties: { groupId: { type: 'integer', description: 'The id of the group, as open_groups lists it' } },
       required: ['groupId'],
     },
+  },
+  {
+    name: 'my_upcoming_sessions',
+    description: 'Lists the upcoming study sessions of every group the owner of this MCP token is a member of, soonest first, each with its start time (ISO 8601, UTC), group, title and place. Past sessions are left out. Takes no arguments.',
+    inputSchema: { type: 'object', properties: {} },
   },
 ];
 
@@ -65,6 +72,14 @@ function createHandler({ token, getDeps }) {
       const result = await joinGroup({ groups: getDeps().groups }, { userId, groupId: args.groupId });
       return [result.message, false, result];
     },
+
+    async my_upcoming_sessions() {
+      const userId = await caller();
+      const sessions = await listUpcomingSessionsForUser({ sessions: getDeps().sessions }, { userId });
+      if (sessions.length === 0) return [NO_SESSIONS, false, { sessions }];
+      const lines = sessions.map((s) => `${s.startsAt} · ${s.groupName} · ${s.title} · ${s.place}`);
+      return [lines.join('\n'), false, { sessions }];
+    },
   };
 
   return async function handle(msg) {
@@ -78,7 +93,9 @@ function createHandler({ token, getDeps }) {
       return toolResult(msg.id, text, isError, structured);
     } catch (err) {
       // A refusal from the rules: the service's own message, unchanged.
-      if (err instanceof TokenError || err instanceof JoinError) return toolResult(msg.id, err.message, true);
+      if (err instanceof TokenError || err instanceof JoinError || err instanceof SessionError) {
+        return toolResult(msg.id, err.message, true);
+      }
       console.error(`${name} failed: ${err.message}`);
       return toolResult(msg.id, UNAVAILABLE, true);
     }

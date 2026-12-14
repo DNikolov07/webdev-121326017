@@ -4,6 +4,7 @@ const path = require('node:path');
 const { createPool } = require('../src/db');
 const { createGroups } = require('../src/data/groups');
 const { createTokens } = require('../src/data/tokens');
+const { createSessions } = require('../src/data/sessions');
 const { projectTools, createHandler } = require('./tools');
 
 // The data layer the project tools need, built on their first call and not at start-up,
@@ -15,7 +16,7 @@ function getDeps() {
   if (!deps) {
     pool = createPool();
     pool.on('error', (err) => console.error('database: ' + err.message)); // an idle connection dropped: log, don't crash
-    deps = { groups: createGroups(pool), tokens: createTokens(pool) };
+    deps = { groups: createGroups(pool), tokens: createTokens(pool), sessions: createSessions(pool) };
   }
   return deps;
 }
@@ -84,7 +85,7 @@ function handle(msg) {
     const name = msg.params.name;
     const args = msg.params.arguments || {};
     if (projectTools.some((t) => t.name === name)) {
-      return callProjectTool(msg); // open_groups and join_group: the token and the service decide
+      return callProjectTool(msg); // open_groups, join_group and my_upcoming_sessions: the token and the service decide
     }
     if (name === 'find_lecture') {
       const lecture = lectures.find((l) => l.number === args.number);

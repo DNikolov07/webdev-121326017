@@ -76,7 +76,7 @@ test('AC-22 with no database and no MCP_TOKEN the server still answers initializ
 
   const list = await server.request(2, 'tools/list');
   const tools = list.result.tools;
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['find_lecture', 'join_group', 'open_groups', 'search_lectures']);
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['find_lecture', 'join_group', 'my_upcoming_sessions', 'open_groups', 'search_lectures']);
   for (const tool of tools) {
     assert.ok(typeof tool.description === 'string' && tool.description.length >= 20, `${tool.name} has a real description`);
     assert.equal(tool.inputSchema?.type, 'object', `${tool.name} has an input schema`);
@@ -88,7 +88,7 @@ test('AC-22 with no database and no MCP_TOKEN the server still answers initializ
   const lecture = await server.request(3, 'tools/call', { name: 'find_lecture', arguments: { number: 5 } });
   assert.equal(lecture.result.isError, false);
 
-  for (const [id, name, args] of [[4, 'join_group', { groupId: 1 }], [5, 'open_groups', { courseCode: 'CS201' }]]) {
+  for (const [id, name, args] of [[4, 'join_group', { groupId: 1 }], [5, 'open_groups', { courseCode: 'CS201' }], [6, 'my_upcoming_sessions', {}]]) {
     const reply = await server.request(id, 'tools/call', { name, arguments: args });
     assert.equal(reply.error, undefined, `${name}: a tool result, not a protocol error`);
     assert.equal(reply.result.isError, true, name);

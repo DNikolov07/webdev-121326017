@@ -3,20 +3,24 @@
 function createGroups(pool) {
   return {
     // Active groups with how many members each has. Read fresh on every call: no cache.
-    async listActiveWithMemberCounts() {
+    async listActiveWithMemberCounts(userId = null) {
       const { rows } = await pool.query(`
-        SELECT g.id, g.name, g.course_code, g.max_members, count(m.user_id)::int AS member_count
+        SELECT g.id, g.name, g.course_code, g.max_members, g.owner_id,
+               count(m.user_id)::int AS member_count,
+               count(*) FILTER (WHERE m.user_id = $1) > 0 AS is_member
           FROM groups g
           LEFT JOIN memberships m ON m.group_id = g.id
          WHERE g.status = 'active'
          GROUP BY g.id
-         ORDER BY g.course_code, g.name, g.id`);
+         ORDER BY g.course_code, g.name, g.id`, [userId]);
       return rows.map((r) => ({
         id: r.id,
         name: r.name,
         courseCode: r.course_code,
         maxMembers: r.max_members,
         memberCount: r.member_count,
+        ownerId: r.owner_id,
+        isMember: r.is_member,
       }));
     },
 
@@ -41,18 +45,18 @@ function createGroups(pool) {
       };
     },
 
-    // Runs fn inside one transaction that holds a lock on the group row, so two joins for the
-    // last place take turns instead of both seeing a free place. fn makes every decision;
+    // Joins and cancellations take turns under the same group row lock. fn makes every decision;
     // this only reads and writes. A throw from fn rolls everything back.
     async inGroupTransaction(groupId, fn) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const { rows } = await client.query(
-          'SELECT id, status, max_members FROM groups WHERE id = $1 FOR UPDATE',
+          'SELECT id, status, max_members, owner_id FROM groups WHERE id = $1 FOR UPDATE',
           [groupId],
         );
-        const group = rows[0] ? { id: rows[0].id, status: rows[0].status, maxMembers: rows[0].max_members } : null;
+        const row = rows[0];
+        const group = row ? { id: row.id, status: row.status, maxMembers: row.max_members, ownerId: row.owner_id } : null;
 
         const result = await fn({
           group,
@@ -72,6 +76,13 @@ function createGroups(pool) {
           },
           async addMember(userId) {
             await client.query('INSERT INTO memberships (group_id, user_id) VALUES ($1, $2)', [groupId, userId]);
+          },
+          async removeMember(userId) {
+            const { rowCount } = await client.query(
+              'DELETE FROM memberships WHERE group_id = $1 AND user_id = $2',
+              [groupId, userId],
+            );
+            return rowCount;
           },
         });
 

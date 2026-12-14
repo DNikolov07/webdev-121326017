@@ -121,10 +121,12 @@ Where this code does not match its own layering: the check on the group id is sp
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
 | --- | --- |
-| AC-1 |  |
+| AC-1 | `test/http/groups.test.js` · "AC-1 padded lowercase search returns only active groups of that course, including full groups" checks CS201 and full MA102 with their free-place counts. The supervisor also verified filtering in the browser. |
 | AC-2 | Proved at slice level by AC-15: `test/http/join.test.js` · "AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row" and "AC-15 AC-2 two students who join at the same time for the last free place…"; `test/services/join.test.js` · two "AC-15 AC-2 …" unit tests |
 | AC-4 | Proved at slice level by AC-16: `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests |
 | AC-5 | `test/http/suggest.test.js` · "AC-30 AC-5 with no Gemini key the owner who asks for a plan gets 200, an empty plan and the note, and can still schedule the session" |
+| AC-6 | `test/services/groups.test.js` (2) checks unmatched, blank and repeated codes. `test/http/groups.test.js` (3) checks authentication, the labeled form and empty results including closed-only courses. `test/browser/groups.test.js` (6) checks that submitted searches clear previous cards and announce "No study groups found for this course", plus unfiltered browsing, retry, Show all and late responses. |
+| AC-7 | `test/http/leave.test.js` (11) includes "AC-7 a full group accepts another student immediately after membership cancellation", plus authorization, rollback, concurrent requests and personal feed checks. `test/services/leave.test.js` (8) checks cancellation rules and recounting. `test/services/groups.test.js` and `test/http/groups.test.js` (1 each) check viewer eligibility. `test/browser/groups.test.js` (4) checks visibility, confirmation, filtered counts and error recovery. The supervisor verified the MA102 handoff in two browser sessions (0 → 1 → 0 free places). |
 | AC-10 | `test/http/auth.test.js` · "AC-10 a visitor who opens /groups without signing in lands on /login"; `test/http/groups.test.js` · "AC-10 the list API refuses a visitor who is not signed in with a 401" |
 | AC-11 | `test/http/groups.test.js` · "AC-11 after signing in with a seeded account, /groups shows the seeded active groups…"; `test/services/groups.test.js` · three "AC-11 …" unit tests |
 | AC-12 | `test/http/groups.test.js` · "AC-12 deleting one group row in the database and reloading removes that group from the list" |
@@ -184,3 +186,13 @@ Slice 4b (suggested session plan):
 - Limitation: Live-provider verification: passed using Gemini 3.5 Flash Lite. The model generated a valid editable plan, and the edited plan was saved successfully and verified in PostgreSQL. Automated tests continue to use fake clients.
 - Outstanding: Exercise 3 passes 17/18 checks. AC-6 and AC-7 still require implementation and tests outside this slice.
 - Changed in the spec: no acceptance criteria were changed. Traceability rows were added for AC-5 and AC-29 to AC-33.
+
+### Slice 4c — Course search and membership cancellation (AC-1, AC-6, AC-7)
+
+- Students should be able to search for active study groups by course code. Invalid or nonexistent course codes should display an empty list with the message "No study groups found for this course". Cancelling a membership should free a place that another student can immediately claim.
+- All three acceptance criteria were implemented. Course search supports case-insensitive matching, surrounding whitespace and full active groups. Membership cancellation is restricted to the authenticated non-owner member of an active group. Joining and leaving use the same database transaction locking mechanism to preserve capacity.
+- Added 37 automated tests, bringing the total to 156 passing tests. All 119 previous tests continue to pass. Service coverage is 100% for lines, branches and functions. Overall coverage is 99.38% for lines, 97.03% for branches and 96.97% for functions. Both coverage gates passed. The Exercise 3 checker passed 18/18 checks.
+- I tested valid and invalid course searches, empty results and network error recovery in the browser. Using two independent browser sessions, I verified that Carla could not join the full MA102 group, Boris could cancel his membership, and Carla could immediately claim the released place. The free-place count changed from 0 to 1 and back to 0.
+- A card may retain an outdated Joined button if the same student cancels their membership in another browser tab. Reloading or submitting a new search resolves the display issue. I accepted this limitation because it does not affect database integrity or the required membership handoff.
+- AC-3 remains outside this slice. The structural checker's substring matching can incorrectly count AC-30 as evidence for AC-3. Therefore, 18/18 structural checks do not yet establish complete acceptance of the project.
+- Accepted for AC-1, AC-6 and AC-7. The existing architecture, authentication, MCP contracts, membership constraints and coverage thresholds were preserved.

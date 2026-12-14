@@ -192,6 +192,33 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - Successful model responses were tested with fakes. The student verified the no-key browser flow and the saved plan above. Successful model responses were tested with fakes during development. The student verified the no-key browser flow and the saved plan above. Live-provider verification was performed separately after the Slice 4b commit, as documented below.
 - Additional live-provider verification: Gemini 2.5 Flash returned HTTP 404 because it is no longer available to new users. I verified the API key and available models, then switched to gemini-3.5-flash-lite and restarted the application. The live model successfully generated four valid bullet points for a Binary search trees session. I manually added a fifth point, scheduled the session and verified the edited plan in PostgreSQL. Updated .env.example to use the working model. No application code, timeout, validation rules or tests were changed.
 
+## 2026-12-14 · Slice 4c · Course search and membership cancellation (AC-1, AC-6, AC-7)
+
+- Goal and plan. Starting from `4e2ee9d` and 119 passing tests, trace the existing search and join paths, write failing tests, implement search, then cancellation in the backend and browser, and verify each step before updating traceability.
+- Delegated. Codex investigated, wrote the tests, implemented the approved changes and ran verification. The supervisor approved the decisions and checkpoints, performed the browser checks and retained control of Spec vs result, commits and pushes.
+- Approved search behavior. Reuse the shared course filter for `GET /api/groups`. Omit `courseCode` to browse all active groups. Match trimmed codes case-insensitively, including full groups. Blank, repeated or unmatched values return no results. Search uses no invented code format. Show all clears the filter. Retry uses the last submitted value and stale responses cannot replace newer results.
+- Approved cancellation behavior. Only a signed-in non-owner member of an active group can leave. `DELETE /api/groups/:id/membership` takes the caller from the session alone. The service checks the locked group, then permanently removes exactly that membership and recounts before commit. Joining uses the same group lock. The place becomes available at commit with no reservation. Success returns 200, an unsigned request 401, an owner 403, a closed, missing or invalid group 404, and a nonmember or repeat request 409. Unexpected errors return 500.
+- Approved UI. Expose `leaveableGroupIds` alongside the HTTP list, preserving group objects and MCP contracts. Keep Join and require confirmation for Leave group. Use server counts, disable conflicting actions while pending and refresh eligibility under the submitted filter. Keep SQL in the data layer and the existing capacity calculation, membership constraints and join rules.
+
+### Checkpoints
+
+1. Tests first. Added 37 tests. All 119 baseline tests and four new guards passed. The other 33 failed as expected (123/156 passing). No existing assertions changed.
+2. Search. 131/156 passed. One AC-6 HTTP assertion also expected the deferred AC-7 metadata. All six empty-result queries independently returned 200 and empty groups. The other 24 failures were AC-7 cases. The original assertion stayed in place.
+3. Cancellation backend. 153/156 passed, including the deferred AC-6 assertion and all 21 AC-7 backend tests. A failed recount rolled back the deletion. Concurrent cancellations freed one seat and only one competing registration won it. Leaving removed the group's sessions from the departing member's personal feed while preserving the sessions and the owner's feed. Three browser cases remained.
+4. Browser controls. 156/156 passed after adding confirmed cancellation, pending controls, feedback and eligibility refresh in `public/groups.js`. The browser tests execute the shipped script with DOM and fetch doubles.
+5. Final verification. PostgreSQL needed starting. The identity preflight confirmed `studygroups_test` (OID 16390), distinct from `studygroups` (OID 16384). Only test fixtures were reset. `npm test` and both `npm run coverage` passes each ran 156/156 with zero failures, cancellations, skips or todos. Services reached 100% lines, branches and functions. Overall coverage reached 99.38% lines, 97.03% branches and 96.97% functions. Both existing gates passed. `node checks/ex3.mjs` passed 18/18 and `git diff --check` passed. All final verification commands exited 0.
+
+### Supervisor browser evidence
+
+- AC-1 and AC-6. Valid searches showed the matching active groups, including full MA102. Malformed, nonexistent, blank and closed-only searches cleared the cards and showed "No study groups found for this course". Offline search offered Try again. After editing the input to MA102 without submitting, retry still requested XX999. Submitting MA102 then showed Linear algebra duo. The layout fit a 600 px viewport.
+- AC-7. In two independent sessions on the isolated test database, Carla first saw "Group Full" for MA102. Boris confirmed cancellation, saw "You left this group" and lost the Leave group button as free places rose from 0 to 1. Carla joined from her existing session. Free places returned to 0, Joined and Leave group appeared, and "You joined this group" replaced the refusal.
+
+### Limitations and handoff
+
+- Known low-severity display issue. After a student joins in one tab and leaves in another, an in-place refresh of the first tab can remove Leave group while leaving Joined disabled. The card retains its local joined flag. Resubmitting the search, choosing Show all or reloading rebuilds the card. This was identified in review and remains unfixed in Slice 4c.
+- AC-3 remains a separate outstanding requirement for organizer-only visibility of the member list. Exercise 3 searches combined test text for substrings, so `AC-30` can satisfy a search for `AC-3`. The 18/18 structural score cannot establish that the roster behavior works. Neither AC-3 nor the checker changed.
+- The eventual commit must include the three new untracked files `test/browser/groups.test.js`, `test/http/leave.test.js` and `test/services/leave.test.js` alongside the tracked changes.
+
 ## What the agent did that I did not ask for
 
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:

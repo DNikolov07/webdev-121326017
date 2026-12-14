@@ -11,6 +11,15 @@
     <h1>Study groups</h1>
     <p class="lead">Active study groups and how many places are still free.</p>
 
+    <form id="groups-search" class="course-search" role="search">
+      <div class="field">
+        <label for="course-code">Course code</label>
+        <input id="course-code" name="courseCode" type="search">
+      </div>
+      <button class="button button--inline" type="submit">Search</button>
+      <button id="groups-show-all" class="button button--inline button--secondary" type="button">Show all</button>
+    </form>
+
     <p id="groups-status" class="status" role="status" aria-live="polite">Loading study groups…</p>
 
     <ul id="groups-list" class="group-list" aria-busy="true" aria-describedby="groups-status">

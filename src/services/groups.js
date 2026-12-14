@@ -1,4 +1,4 @@
-// Rules for listing and joining study groups. Knows nothing about HTTP or MCP.
+// Rules for listing, joining and leaving study groups. Knows nothing about HTTP or MCP.
 
 // The messages a student sees. They live here so the HTTP API and the MCP server say the same thing.
 const JOINED = 'You joined this group';
@@ -17,8 +17,24 @@ class JoinError extends Error {
   }
 }
 
+const LEAVE_MESSAGES = {
+  not_found: JOIN_MESSAGES.not_found,
+  owner: 'Group owners cannot leave their group',
+  not_member: 'You are not in this group',
+};
+
+class LeaveError extends Error {
+  constructor(code) {
+    super(LEAVE_MESSAGES[code]);
+    this.name = 'LeaveError';
+    this.code = code;
+  }
+}
+
 // The largest id a Postgres integer column can hold. A larger id cannot name a group.
 const MAX_GROUP_ID = 2147483647;
+const validGroupId = id => Number.isInteger(id) && id >= 1 && id <= MAX_GROUP_ID;
+const isOwner = (group, userId) => group.ownerId === userId;
 
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
@@ -29,18 +45,28 @@ const sameCourse = (a, b) => a.trim().toUpperCase() === b.trim().toUpperCase();
 /**
  * The active study groups, each with its free places, optionally for one course only.
  * @param {{groups: {listActiveWithMemberCounts(): Promise<Array<{id: number, name: string, courseCode: string, maxMembers: number, memberCount: number}>>}}} deps
- * @param {{courseCode?: string}} [filter] without a course code, every course
+ * @param {{courseCode?: string|string[]}} [filter] omission selects all courses, blank or repeated values select none
  * @returns {Promise<Array<{id: number, name: string, courseCode: string, freePlaces: number}>>}
  */
-async function listActiveGroups({ groups }, { courseCode } = {}) {
-  const rows = await groups.listActiveWithMemberCounts();
+async function listActiveGroups(deps, { courseCode } = {}) {
+  return (await listGroupsForViewer(deps, { courseCode })).groups;
+}
+
+// Only the matching groups contribute IDs. Keep viewer information out of the public group objects.
+async function listGroupsForViewer({ groups }, { courseCode, userId }) {
+  if (courseCode !== undefined && (typeof courseCode !== 'string' || !courseCode.trim())) {
+    return { groups: [], leaveableGroupIds: [] };
+  }
+  const rows = await groups.listActiveWithMemberCounts(userId);
   const wanted = courseCode === undefined ? rows : rows.filter((g) => sameCourse(g.courseCode, courseCode));
-  return wanted.map((g) => ({
+  const visible = wanted.map((g) => ({
     id: g.id,
     name: g.name,
     courseCode: g.courseCode,
     freePlaces: freePlaces(g.maxMembers, g.memberCount),
   }));
+  const leaveableGroupIds = wanted.filter(g => g.isMember && !isOwner(g, userId)).map(g => g.id);
+  return { groups: visible, leaveableGroupIds };
 }
 
 /**
@@ -53,7 +79,7 @@ async function listActiveGroups({ groups }, { courseCode } = {}) {
  * @throws {JoinError}
  */
 async function joinGroup({ groups }, { userId, groupId }) {
-  if (!Number.isInteger(groupId) || groupId < 1 || groupId > MAX_GROUP_ID) throw new JoinError('not_found');
+  if (!validGroupId(groupId)) throw new JoinError('not_found');
 
   return groups.inGroupTransaction(groupId, async (tx) => {
     if (!tx.group || tx.group.status !== 'active') throw new JoinError('not_found');
@@ -75,4 +101,23 @@ async function joinGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { listActiveGroups, joinGroup, JoinError, MAX_GROUP_ID, freePlaces };
+async function leaveGroup({ groups }, { userId, groupId }) {
+  if (!validGroupId(groupId)) throw new LeaveError('not_found');
+
+  return groups.inGroupTransaction(groupId, async (tx) => {
+    if (!tx.group || tx.group.status !== 'active') throw new LeaveError('not_found');
+    if (isOwner(tx.group, userId)) throw new LeaveError('owner');
+
+    const removed = await tx.removeMember(userId);
+    if (removed === 0) throw new LeaveError('not_member');
+    if (removed !== 1) throw new Error('Unexpected number of memberships removed');
+
+    const memberCount = await tx.countMembers();
+    return {
+      message: 'You left this group',
+      group: { id: tx.group.id, freePlaces: freePlaces(tx.group.maxMembers, memberCount) },
+    };
+  });
+}
+
+module.exports = { listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };

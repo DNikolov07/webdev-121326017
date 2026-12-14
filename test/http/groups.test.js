@@ -54,6 +54,47 @@ test('AC-11 after signing in with a seeded account, /groups shows the seeded act
   for (const name of closed) assert.ok(!groups.some((g) => g.name === name), `closed group "${name}" is not listed`);
 });
 
+async function search(query) {
+  const res = await app.request('/api/groups?' + query, { cookie });
+  assert.equal(res.status, 200);
+  return res.json();
+}
+
+test('AC-1 padded lowercase search returns only active groups of that course, including full groups', async () => {
+  for (const [code, name, free] of [['cs201', 'Algorithms exam prep', 3], ['ma102', 'Linear algebra duo', 0]]) {
+    const { groups } = await search('courseCode=%20' + code + '%20');
+    assert.deepEqual(groups.map(g => [g.name, g.courseCode, g.freePlaces]), [[name, code.toUpperCase(), free]]);
+  }
+});
+
+test('AC-6 invalid, unknown, closed-only, empty and repeated searches return no results', async () => {
+  for (const value of ['%3F%3F', 'XX999', 'CS310', '', '%20%20', 'CS201&courseCode=CS305']) {
+    assert.deepEqual(await search('courseCode=' + value), { groups: [], leaveableGroupIds: [] }, value);
+  }
+});
+
+test('AC-6 the protected page supplies a labeled course search and Show all control', async () => {
+  const html = await (await app.request('/groups', { cookie })).text();
+  assert.match(html, /<form\b/i);
+  assert.match(html, /<label[^>]*>[^<]*course/i);
+  assert.match(html, />\s*Search\s*</i);
+  assert.match(html, />\s*Show all\s*</i);
+});
+
+test('AC-6 course searches require authentication', async () => {
+  assert.equal((await app.request('/api/groups?courseCode=CS201')).status, 401);
+});
+
+test('AC-7 the list exposes only matching non-owner memberships as leaveable', async () => {
+  const { groups, leaveableGroupIds } = await search('');
+  const eligible = groups.filter(g => ['CS201', 'MA102'].includes(g.courseCode));
+  assert.equal(eligible.length, 2);
+  assert.deepEqual(leaveableGroupIds, eligible.map(g => g.id));
+  assert.deepEqual((await search('courseCode=MA102')).leaveableGroupIds, [eligible[1].id]);
+  assert.deepEqual((await search('courseCode=CS305')).leaveableGroupIds, []);
+});
+
+
 test('AC-12 deleting one group row in the database and reloading removes that group from the list', async () => {
   const before = await listGroups();
   const victim = before[0];

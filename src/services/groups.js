@@ -75,4 +75,4 @@ async function joinGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { listActiveGroups, joinGroup, JoinError };
+module.exports = { listActiveGroups, joinGroup, JoinError, MAX_GROUP_ID, freePlaces };

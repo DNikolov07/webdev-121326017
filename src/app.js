@@ -7,6 +7,8 @@ const { createUsers } = require('./data/users');
 const { createGroups } = require('./data/groups');
 const { createAuthRouter } = require('./routes/auth');
 const { createGroupsRouter } = require('./routes/groups');
+const { createSessions } = require('./data/sessions');
+const { createSessionsRouter } = require('./routes/sessions');
 
 function createApp({ pool, sessionSecret, compare = bcrypt.compare }) {
   if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
@@ -26,7 +28,9 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare }) {
 
   app.get('/', (req, res) => res.redirect(302, '/groups'));
   app.use(createAuthRouter({ users: createUsers(pool), compare }));
-  app.use(createGroupsRouter({ groups: createGroups(pool) }));
+  const groups = createGroups(pool);
+  app.use(createGroupsRouter({ groups }));
+  app.use(createSessionsRouter({ groups, sessions: createSessions(pool) }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 

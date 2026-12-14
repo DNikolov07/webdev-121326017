@@ -20,6 +20,27 @@ function createGroups(pool) {
       }));
     },
 
+    // One group of any status, with its owner and member count, or null. The service decides what a status means.
+    async findById(groupId) {
+      const { rows } = await pool.query(`
+        SELECT g.id, g.name, g.course_code, g.status, g.owner_id, g.max_members, count(m.user_id)::int AS member_count
+          FROM groups g
+          LEFT JOIN memberships m ON m.group_id = g.id
+         WHERE g.id = $1
+         GROUP BY g.id`, [groupId]);
+      const r = rows[0];
+      if (!r) return null;
+      return {
+        id: r.id,
+        name: r.name,
+        courseCode: r.course_code,
+        status: r.status,
+        ownerId: r.owner_id,
+        maxMembers: r.max_members,
+        memberCount: r.member_count,
+      };
+    },
+
     // Runs fn inside one transaction that holds a lock on the group row, so two joins for the
     // last place take turns instead of both seeing a free place. fn makes every decision;
     // this only reads and writes. A throw from fn rolls everything back.

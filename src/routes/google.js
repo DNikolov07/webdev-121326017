@@ -5,85 +5,93 @@ const { join } = require('node:path');
 const { promisify } = require('node:util');
 const { identify, confirm } = require('../services/google');
 const { establishSession } = require('./auth');
+const { lifetime } = require('./authFlows');
+const { googleRegistration } = require('./googleRegistration');
 
 const random = () => randomBytes(32).toString('base64url');
-const lifetime = 5 * 60 * 1000;
+const failed = res => res.redirect(303, '/login?google=failed');
 
-function createGoogleRouter({ users, compare, google, now }) {
+function createGoogleRouter({ users, compare, google, now, production, flows }) {
   const router = express.Router();
   const page = readFileSync(join(__dirname, '../../views/google-link.html'), 'utf8');
-  // MemoryStore returns independent session copies. Consume synchronously before
-  // any await so simultaneous requests cannot both use the same proof.
-  const flows = new Map();
-  function put(req, data) {
-    const key = req.session.oauth;
-    const flow = { ...data, expires: now() + lifetime };
-    flows.set(key, flow);
-    setTimeout(() => {
-      if (flows.get(key) === flow) flows.delete(key);
-    }, lifetime).unref();
-  }
 
-  function current(req, consume) {
-    const key = req.session.oauth;
-    const flow = flows.get(key);
-    if (consume) flows.delete(key);
-    if (!flow || now() >= flow.expires) throw new Error('Expired');
-    return flow;
+  async function begin(req, intent) {
+    const attempt = { state: random(), nonce: random(), verifier: random() };
+    const url = await google.start(attempt);
+    flows.discard(req);
+    await promisify(req.session.regenerate).call(req.session);
+    req.session.oauth = random();
+    req.session.googleSignup = intent === 'register';
+    req.session.cookie.maxAge = lifetime * 2;
+    await promisify(req.session.save).call(req.session);
+    flows.put(req, { stage: 'attempt', intent, attempt });
+    return url;
   }
 
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "frame-ancestors 'none'; form-action 'self'; base-uri 'none'" });
+    next();
+  });
+  router.use('/register', googleRegistration({ users, google, now, production, flows, begin }));
+
+  router.use((req, res, next) => {
     if (req.session.userId) return res.redirect('/groups');
     next();
   });
 
-  router.get('/', async (req, res) => {
-    const attempt = { state: random(), nonce: random(), verifier: random() };
-    const url = await google.start(attempt);
-    await promisify(req.session.regenerate).call(req.session);
-    req.session.oauth = random();
-    req.session.cookie.maxAge = lifetime * 2;
-    await promisify(req.session.save).call(req.session);
-    put(req, { attempt });
-    res.redirect(url);
-  });
+  router.get('/', (req, res) => flows.exclusive(req, () => failed(res), async () => {
+    res.redirect(await begin(req, 'login'));
+  }));
 
   router.get('/callback', async (req, res) => {
     const { state, code, error } = req.query;
-    const { attempt } = current(req, false);
-    if (!attempt || state !== attempt.state) throw new Error('Invalid state');
-    current(req, true);
-    if (error !== undefined || typeof code !== 'string' || !code) throw new Error('Denied');
-    const claims = await google.exchange(code, attempt);
-    const { user, pending } = await identify(claims, users);
-    if (pending) {
-      put(req, { pending, csrf: random() });
-      return res.redirect('/auth/google/link');
+    const proof = flows.current(req, 'attempt');
+    if (!proof || state !== proof.attempt.state) return failed(res);
+    // Mark consumed before exchange. A newer login can supersede this request
+    // while the provider or database is slow, without reviving an old proof.
+    proof.stage = 'exchanging';
+    try {
+      if (error !== undefined || typeof code !== 'string' || !code) return failed(res);
+      const claims = await google.exchange(code, proof.attempt);
+      if (flows.current(req) !== proof) return failed(res);
+      const { user, pending, signup } = await identify(claims, users, proof.intent);
+      return await flows.exclusive(req, () => failed(res), async () => {
+        if (!flows.consume(req, proof)) return failed(res);
+        if (signup) {
+          flows.put(req, { stage: 'register-name', signup, csrf: random() });
+          return res.redirect('/auth/google/register/confirm');
+        }
+        if (pending) {
+          flows.put(req, { stage: 'link', pending, csrf: random() });
+          return res.redirect('/auth/google/link');
+        }
+        await establishSession(req, user);
+        res.redirect('/groups');
+      });
+    } finally {
+      if (flows.current(req) === proof) flows.discard(req);
     }
-    await establishSession(req, user);
-    res.redirect('/groups');
   });
 
   router.get('/link', (req, res) => {
-    const { csrf } = current(req, false);
-    if (!csrf) throw new Error('No pending link');
-    // Keep Origin on the same-origin form POST. The callback itself remains no-referrer.
+    const proof = flows.current(req, 'link');
+    if (!proof) return failed(res);
     res.set('Referrer-Policy', 'same-origin');
-    res.send(page.replace('{{csrf}}', csrf));
+    res.send(page.replace('{{csrf}}', proof.csrf));
   });
 
-  router.post('/link', express.urlencoded({ extended: false, limit: '4kb' }), async (req, res) => {
-    const { pending, csrf } = current(req, true);
-    if (!pending || req.get('origin') !== google.origin || req.body?.csrf !== csrf) throw new Error('Invalid request');
-    const user = await confirm(pending, req.body.password, users, compare);
-    await establishSession(req, user);
-    res.redirect(303, '/groups');
-  });
+  router.post('/link', express.urlencoded({ extended: false, limit: '4kb' }), (req, res) =>
+    flows.exclusive(req, () => failed(res), async () => {
+      const proof = flows.current(req, 'link');
+      if (!flows.consume(req, proof) || req.get('origin') !== google.origin ||
+          req.body?.csrf !== proof.csrf) return failed(res);
+      const user = await confirm(proof.pending, req.body.password, users, compare);
+      await establishSession(req, user);
+      res.redirect(303, '/groups');
+    }));
 
-  // Never send provider diagnostics or callback parameters to logs or the browser.
-  router.use((_error, _req, res, _next) => res.redirect(303, '/login?google=failed'));
+  router.use((_error, _req, res, _next) => failed(res));
   return router;
 }
 

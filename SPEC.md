@@ -40,7 +40,37 @@ Filtering by study style or location, a separate group topic field, member-propo
 ## Auth
 <!-- Local sign-in plus at least one provider. Say how an account signing in both ways stays one account. -->
 - Students sign in with an email address and password. Only a bcrypt hash of the password is stored.
-- Optional Google sign-in uses the server authorization-code flow with state, nonce and PKCE S256. Only existing accounts can sign in. The first link requires a verified email, exactly one case-insensitive match and explicit confirmation with that account’s password. Later sign-ins use the verified Google subject. No new user is created or existing binding replaced.
+- Optional Google sign-in uses the server authorization-code flow with state, nonce and PKCE S256. Ordinary Google login accepts existing accounts only. The first link requires a verified email, exactly one case-insensitive match and explicit confirmation with that account’s password. Later sign-ins use the verified Google subject. Ordinary login never creates a user or replaces a binding.
+
+### Password registration (Slice 6 Step 1)
+
+Signed-out visitors follow Create account from /login to GET /register. Registration creates an **unverified** email claim. It cannot prove mailbox ownership or confer email-based privileges. A duplicate response reveals availability. There is no email delivery, mailbox verification service or password recovery. Existing password login and Google confirmation still use bcrypt comparison without a new length check. Inputs sharing the first 72 bytes can compare alike. The minimum and byte ceiling below apply to new credentials only.
+
+POST /api/register accepts uncompressed UTF-8 application/json up to 8192 bytes and exactly four strings. The service validates them in order.
+
+- displayName is trimmed to 1–80 Unicode code points with a letter, number, punctuation or symbol. Exclude @, controls, line and paragraph separators and bidi controls.
+- email excludes controls and is trimmed and lowercased. Use ASCII dot atoms up to 64 bytes total before @ and at least two alphanumeric domain labels with internal hyphens allowed, each up to 63 characters. Maximum 254 bytes overall. Plus tags and dots stay intact.
+- password uses at least 15 Unicode code points, a non-whitespace character and at most 72 UTF-8 bytes. No CR, LF, trimming, normalization or truncation. passwordConfirmation must match exactly. All fields reject malformed Unicode and NUL.
+
+The registration router checks a dedicated anonymous X-CSRF-Token from the page, valid across tabs for 15 minutes. A supplied Sec-Fetch-Site must be same-origin. Responses use no-store. Authenticated GET redirects to /groups and pending Google GET to /login. Both states block POST with 409. Invalid CSRF returns 403, unsupported formats 415, oversized bodies 413 and invalid inputs 400. Errors carry error and individual field errors also carry field.
+
+The service hashes with bcrypt cost 10 and a fresh salt. The users data layer inserts once. Migration 005 retains raw uniqueness and adds unique lower(email). Under a write lock it stops for private review on collisions, blank, whitespace-bearing or non-ASCII legacy addresses or incompatible ASCII case mapping. No automatic account changes. Email conflict returns 409. After commit the existing session helper signs in the new user. Only then does 201 return user with id and displayName. An unexpected error returns 500. A failed session after insertion directs the visitor to sign in. No automatic retry.
+
+Each app instance allows 30 anonymous registration page requests and five eligible POST attempts per IP (IPv6 /64) per separate 15-minute fixed window. Each bucket holds up to 10,000 live keys and refuses excess requests with 429 and Retry-After. Shared networks share limits and restarts clear counters. Before production deployment confirm exactly one trusted proxy replaces forwarding headers and direct origin access is blocked. Local registration uses the socket address. Multiple instances need coordinated limits and shared sessions and proofs.
+
+### Google registration (Slice 6 Step 2)
+
+With Google configured, /register offers Create account with Google. The button sends POST /auth/google/register/start with an empty JSON object and a dedicated anonymous X-CSRF-Token. The server regenerates the session and returns 200 with authorizationUrl. Only this endpoint records signup intent. GET /auth/google always initiates login. Both use the same verified ID token exchange with state, nonce and S256 PKCE. The server keeps single-use attempts and pending proofs for five minutes per stage, bound to the session. The OAuth cookie lasts ten minutes.
+
+The callback requires a verified email and resolves an exact Google subject first, even after an email change. It never rewrites profile or credential data. For an unknown subject, one unbound password account at that email requires the existing explicit password-confirmed link. A different binding, ambiguous match or missing password on a link candidate fails closed. Only signup with zero matches can proceed to a name proof using the normalized verified address. No account is created in the callback.
+
+GET /auth/google/register/confirm renders the anonymous name form. POST to the same path accepts only displayName under the password registration name rules. POST /auth/google/register/cancel takes an empty JSON object, consumes the proof, destroys the pending session and returns 204. Both use a separate proof-bound token. Invalid names can be corrected without extending expiry. The server consumes a valid proof before writing. A single insert stores the subject and SQL NULL password_hash. After session rotation and save, 201 returns user with id and displayName. A unique email or subject conflict cannot change the winning credentials or sign in the losing request.
+
+The three POSTs require the configured Origin, same-origin if Sec-Fetch-Site is present, dedicated X-CSRF-Token and uncompressed UTF-8 JSON up to 8192 bytes. Starts and submissions have separate five-attempt quotas under the same address, window and capacity policy as password registration. Cancellation remains available at quota. Responses use no-store. Errors return error plus field for a name error. Statuses are 400 for malformed or invalid input, 403 for Origin or token refusal, 409 for conflicting sessions or identities, 410 for lost confirmation proofs, 413 for size, 415 for format, 429 with Retry-After for rate limits and 500 for unexpected failures. After an insert followed by session failure, use ordinary Google sign-in.
+
+Migration 006 checks the existing unique keys, requires at least one credential and validates every non-null credential. Supported password hashes are 60-character bcrypt 2a or 2b encodings with cost 04–31. Google subjects are case-sensitive printable non-space ASCII, 1–255 characters. Incompatible data stops the migration for private review. Use a maintenance stop, migrate through 006 and start the null-safe application with working Google configuration. Alternatively deploy null-safe readers before migrating and enable signup last. Google-only users need Google configuration for web login. Password login for those users performs a dummy comparison and returns the usual 401. The operator MCP token lookup selects only ID and email.
+
+Once any null hash exists, retain null-aware readers and subject sign-in on rollback. Restoring NOT NULL requires a separate approved migration and a locked check that no null hashes remain. Never invent credentials or modify existing accounts to downgrade. Multiple instances require shared atomic proof consumption, session storage and coordinated throttling.
 
 ## MCP tools
 <!-- At least three tools your own MCP server exposes over this project's data.
@@ -54,7 +84,7 @@ Filtering by study style or location, a separate group topic field, member-propo
 
 ## UI
 <!-- Stack, and the three or more screens. The graded checklist lives in docs/UI.md. -->
-Express serves HTML, CSS and browser JavaScript for four pages. Sign in and Link Google handle authentication. The Study groups page lists active groups with search, membership and organizer controls. The Group details page shows upcoming sessions and gives organizers a private roster and scheduling controls. The MCP tool `my_upcoming_sessions` combines sessions across a member’s groups. See [the UI checklist](docs/UI.md) for verified states and outstanding checks.
+Express serves HTML, CSS and browser JavaScript for six pages. Sign in, Create account, Confirm display name and Link Google handle authentication. The Study groups page lists active groups with search, membership and organizer controls. The Group details page shows upcoming sessions and gives organizers a private roster and scheduling controls. The MCP tool `my_upcoming_sessions` combines sessions across a member’s groups. See [the UI checklist](docs/UI.md) for verified states and outstanding checks.
 
 The Study groups page includes a keyboard-accessible “+ Create group” form independent of search and list updates. The organizer is included in Maximum participants. Success shows the saved group and an Open group link, even outside the current search.
 
@@ -107,8 +137,10 @@ The service checks active status and ownership under the parent lock before fetc
 | Screen | Rendering strategy | Reason | What the user sees while waiting |
 | --- | --- | --- | --- |
 | Sign in (`/login`) | Server-rendered HTML with browser-side form submission | The server controls whether Google sign-in is available. JavaScript submits the password form without a full page reload. | The sign-in form remains visible while the request is processed. |
+| Create account (`/register`) | Server-rendered form and JavaScript submission | Bind the form to an anonymous session. | Creating account… with duplicate submissions blocked. |
 | Study groups (`/groups`) | Server-rendered CoLearn account header with browser-rendered data | Search, join, leave, create, edit and close update the page without a full reload. | Loading study groups… and skeleton cards. |
 | Group details (`/groups/:id`) | Server-rendered CoLearn account header with browser-rendered data | The organizer roster loads independently of upcoming sessions and the scheduling form. | Loading group… followed by Loading members… for organizers. |
+| Google name confirmation (`/auth/google/register/confirm`) | Server-rendered form with JavaScript submission | The server binds the name to the pending proof. | Creating account… or Cancelling… with duplicate actions disabled. |
 | Google account linking (`/auth/google/link`) | Server-rendered HTML | The server inserts a session-specific CSRF token before delivering the password confirmation form. | The browser waits for the server response during normal form navigation. |
 
 Slice 5 Step 1 adds a shared header to both protected pages. The server renders the escaped session display name and a Sign out form before any group data loads. The header stays outside the changing main content. Personalized HTML uses `Cache-Control: no-store`. Both login methods generate one random CSRF token per authenticated session for `POST /logout`. Successful sign-out destroys that session, expires `sid` and redirects to `/login` with 303.
@@ -244,6 +276,37 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-74] AC-3 loading, success, empty, retry and access loss support responsive layouts and keyboard use. Failures clear names, late responses cannot restore them and ordinary refresh preserves drafts and sessions.
 - [AC-75] AC-3 preserves group summaries, details payloads, free-place rules, session controls and MCP contracts without exposing rosters.
 
+### Slice 6 Step 1 — Password registration
+
+- [AC-76] Sign in links to a labeled, branded registration form with or without Google. The form establishes a private anonymous session.
+- [AC-77] Only the four documented fields pass validation. Invalid data gives 400 without hashing or writing. Names and emails are normalized as documented.
+- [AC-78] Accept exactly matching new passwords within the code point and byte bounds. Equal credentials on separate accounts have distinct cost-10 bcrypt hashes.
+- [AC-79] Reject invalid session states, token failures, cross-site requests, malformed, oversized and unsupported bodies without creating an account.
+- [AC-80] Per-client quotas include failures and parallel attempts, return retry timing and recover at expiry while bounding memory.
+- [AC-81] Fresh and upgraded schemas enforce case-insensitive uniqueness. Dirty upgrades roll back. Two independent simultaneous registrations yield one 201, one 409 and one usable account.
+- [AC-82] Registration rotates sid, shows the escaped name on both protected pages and issues independent working action tokens. Logout and subsequent password login work.
+- [AC-83] Hash and database failures reveal no private diagnostics. Session failure after commit directs the visitor to sign in and grants no authenticated session.
+- [AC-84] A single pending submission announces progress. Errors restore controls, clear secrets and move focus. Success announces sign-in and focuses Continue to study groups.
+- [AC-85] Password sign-in remains available. A new account requires explicit password confirmation before first Google linking and can later sign in by subject. Ordinary Google login cannot create accounts. Only explicit Google registration with name confirmation can create one.
+
+### Slice 6 Step 2 — Google registration
+
+- [AC-86] Create account with Google appears only when configured. Disabled routes return 404 and password registration remains available.
+- [AC-87] Only a valid registration start can establish signup intent. A login query cannot select it and concurrent starts cannot reuse the same anonymous session.
+- [AC-88] Only a verified, current, session-bound Google exchange can advance once. No account is created by the callback.
+- [AC-89] A linked subject signs into its original account even if the verified email changes. Email alone never grants access.
+- [AC-90] An existing unbound password account requires password confirmation. Missing hashes and conflicting identities cannot link. A name proof cannot substitute for a link proof.
+- [AC-91] New Google users remain anonymous pending a valid display name. Client-supplied identity fields are refused and an invalid name can be corrected.
+- [AC-92] Confirmation creates one Google-only account without a password, membership or MCP token. A fresh session displays the escaped name, supports logout and allows later Google sign-in.
+- [AC-93] Null or absent password hashes always fail password login with the ordinary 401 after one dummy comparison.
+- [AC-94] Fresh and populated databases accept migration 006. Invalid credentials or missing uniqueness protections roll back. Each user needs a valid credential and both identity keys remain unique.
+- [AC-95] Concurrent Google and password signup for one address yield one account, one success and one conflict in either commit order. The losing request receives no session.
+- [AC-96] Competing Google subject, email and binding writes cannot overwrite credentials. A waiting insert can succeed after rollback.
+- [AC-97] Confirmation, cancellation, expiry and session replacement prevent proof reuse. A losing request cannot overwrite the winning session cookie.
+- [AC-98] Registration checks Origin, tokens, body limits and quotas. Private failures stay generic and an account committed before session failure can sign in with Google.
+- [AC-99] The operator script can issue a token for a Google-only user with the correct ownership and no hash in the owner result.
+- [AC-100] The UI prevents duplicate actions, announces progress and failures, supports cancellation and focuses the continuation link after successful signup.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -323,8 +386,43 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-73 | `test/http/groupMembers.test.js`, `test/services/groupMembers.test.js`, `test/browser/group.test.js` |
 | AC-74 | `test/browser/group.test.js` exercises states and delayed responses in a VM. The student reported 18/18 AC-3 manual checks passed. Screen-reader behavior remains unverified. |
 | AC-75 | `test/http/groupMembers.test.js`, `test/browser/group.test.js` and existing regressions in `test/mcp/tools.test.js` and `test/mcp/sessions.test.js` |
+| AC-76 | `test/http/registration.test.js`, `test/http/registrationLimits.test.js` |
+| AC-77 | `test/services/registration.test.js`, `test/http/registrationLimits.test.js` |
+| AC-78 | `test/services/registration.test.js`, `test/http/registration.test.js` |
+| AC-79 | `test/http/registrationLimits.test.js`, `test/http/registration.test.js` |
+| AC-80 | `test/http/registrationLimits.test.js` |
+| AC-81 | `test/http/registrationMigration.test.js`, `test/http/registration.test.js` |
+| AC-82 | `test/http/registration.test.js` |
+| AC-83 | `test/services/registration.test.js`, `test/http/registrationLimits.test.js` |
+| AC-84 | `test/browser/register.test.js` |
+| AC-85 | `test/http/registration.test.js`, `test/http/auth.test.js`, `test/http/google.test.js`, `test/services/google.test.js` |
+| AC-86 | `test/http/googleRegistration.test.js`, `test/browser/googleRegistration.test.js` |
+| AC-87 | `test/http/googleRegistration.test.js` |
+| AC-88 | `test/http/googleRegistration.test.js`, `test/http/googleClient.test.js` |
+| AC-89 | `test/services/googleRegistration.test.js`, `test/http/googleRegistration.test.js` |
+| AC-90 | `test/services/googleRegistration.test.js`, `test/http/googleRegistration.test.js` |
+| AC-91 | `test/services/googleRegistration.test.js`, `test/http/googleRegistration.test.js` |
+| AC-92 | `test/services/googleRegistration.test.js`, `test/http/googleRegistration.test.js` |
+| AC-93 | `test/services/googleRegistration.test.js`, `test/http/googleRegistration.test.js` |
+| AC-94 | `test/http/googleRegistrationMigration.test.js` |
+| AC-95 | `test/http/googleRegistrationRace.test.js` |
+| AC-96 | `test/http/googleRegistrationRace.test.js` |
+| AC-97 | `test/http/googleRegistration.test.js` |
+| AC-98 | `test/http/googleRegistration.test.js`, `test/services/googleRegistration.test.js` |
+| AC-99 | `test/http/googleRegistration.test.js` |
+| AC-100 | `test/browser/googleRegistration.test.js` |
 
 ## Spec vs result
+
+### Slice 6 Step 2
+
+Google registration uses a separate intent and a confirmation page. The tests use fake Google providers, isolated local PostgreSQL and a browser VM. Live verification, production proxy checks and manual browser checks for this step remain pending.
+
+
+### Slice 6 Step 1
+
+Registration has automated service, PostgreSQL, HTTP and browser VM tests. Manual browser and screen-reader checks and production proxy verification remain pending.
+
 
 ### Slice 5 local release candidate · 8a01f6e
 

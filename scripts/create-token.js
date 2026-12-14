@@ -8,7 +8,7 @@ const { createTokens } = require('../src/data/tokens');
 const { newToken, hashToken } = require('../src/services/tokens');
 
 async function createToken(pool, email) {
-  const user = await createUsers(pool).findByEmail(email);
+  const user = await createUsers(pool).findTokenOwner(email);
   if (!user) throw new Error(`No user with the e-mail ${email}.`);
   const token = newToken();
   await createTokens(pool).create(user.id, hashToken(token));

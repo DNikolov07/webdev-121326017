@@ -26,21 +26,25 @@ async function establishSession(req, user) {
   }
 }
 
-function createAuthRouter({ users, compare, google }) {
+function createAuthRouter({ users, compare, google, flows }) {
   const page = readFileSync(path.join(VIEWS, 'login.html'), 'utf8')
     .replace('<!-- google -->', google ? '<p><a class="button" href="/auth/google">Sign in with Google</a></p>' : '');
   const router = express.Router();
 
   router.get('/login', (req, res) => {
     if (req.session?.userId) return res.redirect(302, '/groups');
-    return res.set('Cache-Control', 'no-store').send(page);
+    return res.set('Cache-Control', 'no-store').send(page.replace('<!-- pending -->', req.session.oauth
+      ? '<p>Finish signing in with Google or wait up to ten minutes before creating an account.</p>' : ''));
   });
 
   router.post('/api/login', express.json(), async (req, res, next) => {
     try {
       const user = await signIn({ email: req.body?.email, password: req.body?.password }, { users, compare });
-      await establishSession(req, user);
-      return res.json({ user: { id: user.id, displayName: user.displayName } });
+      return await flows.exclusive(req, () => res.status(409).json({ error: 'Sign-in already changed. Reload the page.' }), async () => {
+        flows.discard(req);
+        await establishSession(req, user);
+        return res.json({ user: { id: user.id, displayName: user.displayName } });
+      });
     } catch (err) {
       if (err instanceof AuthError) return res.status(401).json({ error: err.message });
       return next(err);

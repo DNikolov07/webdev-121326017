@@ -29,7 +29,7 @@ Study groups
 <!-- Which model, which modality, and what it does for a user.
      Name three things or the check fails: the input it receives, the output it produces,
      and what happens when the model is slow, rate-limited or wrong. -->
-- Model: Gemini 3.8 Flash called from `src/services/suggest.js` and nowhere else.
+- Model: Gemini 3.5 Flash Lite called from `src/services/suggest.js` and nowhere else.
 - Input: The title and the free-text notes the group owner types for a study session and nothing about any member.
 - Output: A short plan of at most five bullet points for the session, shown in the session form for the owner to edit.
 - When it fails: No key, a timeout or a 429 all leave the plan field empty, with the note "Suggestion unavailable, write the plan yourself". If the answer is empty or longer than five points, it is discarded. Nothing is saved until the owner presses "Save session".
@@ -67,6 +67,40 @@ One request, `POST /api/groups/2/join`, through every layer:
 The MCP server will enter at step 4, not step 3: the planned `join_group` tool calls the same `joinGroup`, so it gets the same rules and the same messages without going through HTTP.
 
 Where this code does not match its own layering: the check on the group id is split in two. The route refuses anything that is not digits only, and the service refuses a number below 1 or above the Postgres integer range. I left it this way on purpose: how the id is written in the URL (`0x2`, `1e1`) is an HTTP concern, while which numbers can name a group is a rule the future MCP tool needs too.
+
+### Screen rendering (Exercise 4)
+
+| Screen | Rendering strategy | Reason | What the user sees while waiting |
+| --- | --- | --- | --- |
+| Sign in (`/login`) | Server-rendered HTML with browser-side form submission | The server controls whether Google sign-in is available. JavaScript submits the password form without a full page reload. | The sign-in form remains visible while the request is processed. |
+| Study groups (`/groups`) | Browser-rendered data in a server-delivered HTML shell | Searching and changing membership can update individual cards without reloading the entire page. | Loading study groups… and skeleton cards. |
+| Group details (`/groups/:id`) | Browser-rendered data in a server-delivered HTML shell | Scheduling, deleting sessions and suggesting plans can update the page without a full reload. | Loading group… while the group data is fetched. |
+| Google account linking (`/auth/google/link`) | Server-rendered HTML | The server inserts a session-specific CSRF token before delivering the password confirmation form. | The browser waits for the server response during normal form navigation. |
+
+### Request waterfall (Exercise 4)
+
+On 14 December 2026, the live study groups page was measured using browser DevTools with caching disabled and no network throttling.
+
+| Request or event | Measured duration or elapsed time |
+| --- | ---: |
+| HTML document | 137 ms |
+| `styles.css` | 77 ms |
+| `groups.js` | 65 ms |
+| Groups API fetch | 62 ms |
+| DOMContentLoaded | 296 ms |
+| Page load | 300 ms |
+| All requests finished | 353 ms |
+
+The HTML arrives before the browser fetches the group data. The API request is initiated by `groups.js`, so the page can show its heading, search controls and loading placeholders while waiting for the results. The server-rendered Google linking form instead requires the server to prepare the HTML with its CSRF token before delivery.
+
+The four states of the study groups screen were checked on the live deployment:
+
+- Loading: searching for `cs201` with network throttling displayed skeleton cards and “Loading study groups…”.
+- Success: the search returned HTTP 200 and displayed Algorithms exam prep with three free places. The measured throttled request took 2.05 seconds.
+- Empty: searching for `XX999` returned HTTP 200 and displayed “No study groups found for this course”.
+- Error: switching DevTools to Offline and searching displayed “Could not reach the server. Check your connection and try again.” and a Try again button. Restoring the connection and pressing Try again returned HTTP 200 in 1.18 seconds and restored the empty state.
+
+These are individual browser measurements, not guaranteed response times or a load test. The server-rendered linking screen was classified by inspecting its route and HTML, not by a separate waterfall measurement.
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example

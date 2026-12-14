@@ -327,3 +327,114 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Service coverage reached 100% for lines, branches and functions. Overall coverage reached 99.62% for lines, 97.65% for branches and 96.38% for functions.
 - Both coverage gates passed with exit code 0. The Exercise 3 checker passed 18/18 checks.
 - Production migration 004 on Neon and live Google authentication on Render remain pending.
+
+## 2026-12-14 · Exercise 4 — Steps 6–7: CI and production deployment
+
+- Goal: Enforce automated verification before deploying the application to Render.
+- Delegated: Codex implemented the CI workflow, coverage enforcement and Docker build verification. ChatGPT supervised the checkpoints and reviewed the results.
+- Checkpoints:
+  - Commit 430131f passed all five CI jobs.
+  - Deliberately skipping a model test in commit 8b2dc54 caused the coverage gate to fail.
+  - Restoring the test in commit 761d78e returned CI to green.
+  - Deployed the Docker application to Render with Neon as the production database.
+  - The public health endpoint returned HTTP 200 with both application and database healthy.
+  - Deliberately introduced a failing assertion in commit 6ed6413. CI failed and Render did not deploy that commit.
+  - Restored the assertion in commit e6e869d. CI passed and deployment succeeded.
+- Went wrong: The free Render instance can take approximately 50 seconds or longer to wake after inactivity.
+- Changed by hand: Configured Render, entered production credentials privately, checked GitHub Actions and Render events, and made the commits and pushes.
+
+## 2026-12-14 · Exercise 4 — Step 8: Live Google authentication and model verification
+
+- Goal: Verify Google authentication and Gemini suggestions in production.
+- Delegated: Codex implemented and tested the approved authentication design. ChatGPT supervised migration and deployment verification.
+- Checkpoints:
+  - Applied migration 004 to Neon. Repeating the migration reported Nothing to apply.
+  - Configured the Google OAuth client and production callback URL.
+  - Verified Google authentication against an existing application account.
+  - Confirmed the linked Google subject in Neon without exposing its value.
+  - Verified that Gemini 3.5 Flash Lite generated a valid four-point editable session plan in production.
+  - The last full local verification passed 234/234 tests, with 100% service line, branch and function coverage.
+- Went wrong:
+  - The first Google sign-in attempt failed because the verified Google email did not match an existing account.
+  - Screenshots exposed production credentials during configuration.
+- Changed by hand:
+  - Updated the intended existing account email after reviewing the account-linking behavior.
+  - Configured Google and Gemini credentials privately.
+  - Rotated the exposed Neon database password, Gemini API key and session secret.
+- Remaining limitations: Local Google OAuth was not independently verified. Sessions and pending OAuth proofs remain process-local.
+
+## 2026-12-14 · Exercise 4 — Step 9: Persistence across redeployment
+
+- Goal: Demonstrate that production data survives application redeployment.
+- Delegated: ChatGPT prepared the manual verification procedure.
+- Checkpoints:
+  - Created the session "Exercise 4 Persistence Test - 14 December" in the deployed application.
+  - Redeployed the application through Render.
+  - Signed in again and confirmed that the session remained visible.
+- Went wrong: No persistence failure was observed during this check.
+- Changed by hand: Created the session, initiated the redeployment and verified the result in the browser.
+
+## 2026-12-14 · Exercise 4 — Step 10: Failure handling and rollback
+
+- Goal: Verify readable failures and demonstrate recovery from an unwanted deployment.
+- Delegated: ChatGPT prepared the isolated database failure and rollback procedures.
+- Checkpoints:
+  - Started an isolated Docker container with an unavailable database.
+  - The health endpoint returned HTTP 503 and reported the database as down.
+  - Login displayed a readable failure message.
+  - Logs identified ECONNREFUSED without exposing database credentials.
+  - Malformed production JSON returned HTTP 400.
+  - An unauthenticated join request returned HTTP 401.
+  - Deployed a temporary heading change in commit 8811e8b.
+  - Rolled back to the previous deployment and confirmed restoration of the original heading in 50.65 seconds.
+  - Reverted the temporary change in commit ce2e9ad and verified successful CI and deployment.
+- Went wrong: Automatic deployment of the temporary heading change was delayed, so I initiated deployment manually. The cause of the delay was not established.
+- Changed by hand: Ran the failure simulation, inspected the browser and logs, performed the rollback and reverted the temporary commit.
+- Limitation: The database failure was simulated in isolation. The rollback demonstrated recovery from a controlled visual change, not a production crash.
+
+## 2026-12-14 · Exercise 4 — Steps 11–15: Readiness and UI verification
+
+- Goal: Document rendering decisions, operational readiness, accessibility and production verification.
+- Delegated: ChatGPT helped interpret the exercise requirements, review evidence, draft documentation and prepare verification commands.
+- Checkpoints:
+  - Documented server-rendered forms and browser-rendered application data in SPEC.md.
+  - Demonstrated loading, empty, error and success states on the live study groups screen.
+  - Verified successful retry after restoring network connectivity.
+  - Recorded a request waterfall with a finish time of 353 ms and 6.4 kB transferred.
+  - Completed the nine required sections of READINESS.md.
+  - Checked responsive widths, keyboard navigation, visible focus, contrast and main touch targets.
+  - Verified model thinking, failure handling and editable suggestions.
+  - Configured the production URL in course.json.
+  - Production GET /health returned HTTP 200 with {"status":"ok","db":"ok"}.
+  - The first Exercise 4 checker run passed 30/34 checks.
+  - After correcting documentation and running in an isolated repository copy, the checker passed 33/34 checks.
+- Went wrong:
+  - The checker described a local .env file as committed, although Git confirmed that only .env.example was tracked.
+  - The initial readiness draft did not explicitly satisfy the model data disclosure and pricing checks.
+  - The supervisor initially proposed ticking all four UI states despite incomplete screen-by-screen verification. The final checklist retained the four unticked items and documented the limitation.
+  - Two model screenshots were captured but were not present at their expected repository paths during the last file verification.
+- Changed by hand:
+  - Reviewed and saved SPEC.md, READINESS.md and docs/UI.md.
+  - Captured browser and deployment evidence.
+  - Added the explicit model data disclosure and illustrative request-cost calculation.
+  - Configured course.json and ran the structural checker.
+- Remaining limitations:
+  - Four UI checklist items remain unticked because equivalent states were not exhaustively verified on every screen.
+  - The exact loading indicator appearance time was not measured.
+  - Actual model token consumption was not recorded.
+  - AC-3 organizer-only roster visibility remains deferred.
+  - The application has not been load-tested with 100 simultaneous students.
+  - Shared production sessions and OAuth proofs remain future work.
+
+## 2026-12-14 · Exercise 4 — Step 16: Final review
+
+- Goal: Prepare the final submission while preserving an honest record of verification and remaining limitations.
+- Delegated: ChatGPT reviewed the accumulated evidence and prepared the final documentation updates.
+- Checkpoints:
+  - Confirmed that Render automatic deployment is set to After CI Checks Pass.
+  - Confirmed rotation of the exposed Gemini API key and session secret.
+  - Confirmed that private environment files are ignored and untracked.
+  - Recorded the latest Exercise 4 structural result as 33/34, not 34/34.
+- Went wrong: Token counts for the later Codex sessions were not retained.
+- Changed by hand: Reviewed the documentation and retained responsibility for the final commit and push.
+- USAGE.md was intentionally left unchanged. No missing token counts or costs were invented.

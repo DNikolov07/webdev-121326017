@@ -14,6 +14,10 @@ Study Groups is a web app where students create or join study groups for a cours
 - Create a database: `sudo su postgres -c "createdb <name>"` (`sudo -u postgres` asks for a password in this codespace).
 - Migrate: `npm run migrate` (applies `migrations/NNN_*.sql` once each, tracked in `schema_migrations`)
 - Seed: `npm run seed` (wipes and refills users, groups, memberships, sessions; demo password `studygroups-demo` or `SEED_PASSWORD`)
+- Provision a migrated, empty Neon database privately with `npm run provision:production`. Unset inherited `DATABASE_URL` first. Use one `DATABASE_URL` assignment in ignored `.env.neon` with a PostgreSQL URL, explicit Neon host and mandatory `sslmode=verify-full`. The only optional query parameter is `channel_binding=require` in either order. Verify the intended project and branch privately.
+- Generate three independent passwords in a password manager and confirm each at the hidden prompts. Use 16+ characters, at least 10 distinct characters, three of lowercase, uppercase, digits and symbols, no whitespace and at most 72 UTF-8 bytes. Never use the development seed on Neon.
+- If hidden prompts are unreliable, use `npm run provision:production -- --password-file` with a temporary, owner-only regular file `.env.provision` (mode 600). Use one literal unquoted assignment per line for `ANA_PASSWORD`, `BORIS_PASSWORD` and `CARLA_PASSWORD`. Never source, stage or copy the file into a build. Remove it immediately after use, including failed attempts. Preserve the exclusion in any Dockerfile-specific ignore file.
+- Check provisioning with doubles only using `node --test test/services/provision.test.js`.
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)

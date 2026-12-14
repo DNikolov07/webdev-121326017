@@ -8,6 +8,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# Also exclude editor backups and swap files for temporary account passwords.
+*.env.provision*
 /config.local.json
 /credentials.json
 /client_secret*.json

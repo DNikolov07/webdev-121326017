@@ -238,6 +238,25 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Added ignore rules for local configuration, credential JSON, keys and database dumps. Searches can miss unfamiliar formats and material outside local history. Ignore rules cannot protect tracked content.
 - Before deployment, provision independent random session secrets and production credentials, review account access and isolate database targets. Public demo passwords allow predictable logins. The seed/reset procedure can erase data and must never run on production or Neon. Keep database tests and coverage on verified disposable local PostgreSQL. AC-3 remains deferred until after Exercise 4.
 
+## Exercise 4 — Step 3: Production provisioning
+
+- Added `npm run provision:production` for the student to run privately after review. Shared the demo records and timing without importing the destructive seed. Inlining the extracted declarations reproduced the original seed source, including its exports.
+- The command uses a validated Neon target, hidden confirmations and independent bcrypt hashes at cost 10. A single transaction locks and checks all five application tables before inserting 3 users, 4 groups, 6 memberships and 3 sessions. It leaves migration history alone.
+- The initial fake client misread a multiline query. Fixed its whitespace handling. All 12 isolated tests passed with doubles, including cancellation, contention, rollback and sanitized errors.
+- Initial provisioning rejected Neon's additional `channel_binding` parameter. Updated the validator and added regression tests for optional `channel_binding=require` with mandatory `sslmode=verify-full` in either order.
+- Interactive password confirmation failed in Codespaces. Added optional `--password-file` for a temporary, caller-owned regular file with one link and mode 600. Both paths share the same safeguards. Added Git and Docker exclusions. All 19 focused tests passed with synthetic inputs and doubles.
+
+### Student verification
+
+- On the Neon `production` branch, `neondb` had three applied migrations and six tables. Repeating the migration command returned `Nothing to apply`.
+- Provisioning succeeded with three distinct private passwords. The student verified initial counts of 3 users, 4 groups, 6 memberships, 3 sessions, 0 MCP tokens and 3 migrations, and confirmed removal of the temporary password file.
+- The student accessed the application using Neon, created the session “Exercise 4 Neon verification” and independently confirmed session ID 4 and group ID 1 in the Neon SQL Editor.
+- Local PostgreSQL listener and database identity preflight passed. Both coverage runs passed 219/219 tests each with zero failures or skips. Service coverage reached 100% for lines, branches and functions. Overall coverage reached 99.63% of lines, 97.78% of branches and 96.30% of functions. The Exercise 3 checker passed 18/18.
+
+### Remaining limitations
+
+Channel binding enforcement remains unconfirmed. Deleting the temporary file cannot guarantee erasure from snapshots. Docker exclusions await a build test. The development seed remains destructive and must never run on Neon or production. AC-3 remains deferred. Public deployment and OAuth remain unverified.
+
 ## What the agent did that I did not ask for
 
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:

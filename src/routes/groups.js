@@ -2,9 +2,13 @@
 const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
-const { createGroup, CreateGroupError, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError } = require('../services/groups');
+const {
+  createGroup, CreateGroupError, editGroup, EditGroupError, listGroupsForViewer,
+  joinGroup, JoinError, leaveGroup, LeaveError,
+} = require('../services/groups');
 
 // How each refusal from the service is told over HTTP.
+const EDIT_STATUS = { not_found: 404, forbidden: 403, capacity: 409 };
 const JOIN_STATUS = { not_found: 404, already_member: 409, full: 409 };
 const LEAVE_STATUS = { not_found: 404, owner: 403, not_member: 409 };
 
@@ -13,15 +17,18 @@ function createGroupsRouter({ groups }) {
 
   router.get('/groups', requirePageAuth, renderPage('groups.html'));
 
-  function requireCreationForm(req, res, next) {
-    if (!req.session.createGroupCsrf || req.get('X-CSRF-Token') !== req.session.createGroupCsrf) {
-      return res.status(403).json({ error: 'Reload the page before creating a group.' });
+  function requireGroupForm(req, res, next) {
+    const editing = req.method === 'PUT';
+    const token = editing ? req.session.editGroupCsrf : req.session.createGroupCsrf;
+    if (!token || req.get('X-CSRF-Token') !== token) {
+      return res.status(403).json({ error: editing
+        ? 'Reload the page before editing a group.' : 'Reload the page before creating a group.' });
     }
     if (!req.is('application/json')) return res.status(415).json({ error: 'Send the group as JSON.' });
     next();
   }
 
-  router.post('/api/groups', requireApiAuth, requireCreationForm, express.json({ limit: '8kb' }), async (req, res, next) => {
+  router.post('/api/groups', requireApiAuth, requireGroupForm, express.json({ limit: '8kb' }), async (req, res, next) => {
     try {
       const result = await createGroup({ groups }, req.session.userId, req.body);
       res.location('/api/groups/' + result.group.id).status(201).json(result);
@@ -31,10 +38,26 @@ function createGroupsRouter({ groups }) {
     }
   });
 
+  router.put('/api/groups/:id', requireApiAuth, requireGroupForm, express.json({ limit: '8kb' }), async (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Group not found' });
+    try {
+      res.json(await editGroup({ groups }, {
+        groupId: Number(req.params.id), userId: req.session.userId,
+      }, req.body));
+    } catch (err) {
+      if (err instanceof CreateGroupError) return res.status(400).json({ error: err.message, field: err.field });
+      if (err instanceof EditGroupError) {
+        return res.status(EDIT_STATUS[err.code]).json({ error: err.message, field: err.field, minimum: err.minimum });
+      }
+      next(err);
+    }
+  });
+
   router.get('/api/groups', requireApiAuth, async (req, res, next) => {
     try {
-      res.set('Cache-Control', 'no-store');
+      res.set('Cache-Control', 'no-store').vary('X-Include-Editable-Groups');
       res.json(await listGroupsForViewer({ groups }, {
+        includeEditable: req.get('X-Include-Editable-Groups') === '1',
         courseCode: req.query.courseCode,
         userId: req.session.userId,
       }));

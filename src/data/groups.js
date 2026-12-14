@@ -68,7 +68,7 @@ function createGroups(pool) {
       };
     },
 
-    // Joins and cancellations take turns under the same group row lock. fn makes every decision;
+    // Edits, joins and cancellations take turns under the same group row lock. fn makes every decision;
     // this only reads and writes. A throw from fn rolls everything back.
     async inGroupTransaction(groupId, fn) {
       const client = await pool.connect();
@@ -96,6 +96,15 @@ function createGroups(pool) {
               [groupId],
             );
             return counted[0].n;
+          },
+          async update({ name, courseCode, maxMembers }) {
+            const { rows: [saved] } = await client.query(
+              `UPDATE groups SET name = $1, course_code = $2, max_members = $3
+               WHERE id = $4 RETURNING id, name, course_code, max_members`,
+              [name, courseCode, maxMembers, groupId],
+            );
+            if (!saved) throw new Error('Locked group update returned no row');
+            return { id: saved.id, name: saved.name, courseCode: saved.course_code, maxMembers: saved.max_members };
           },
           async addMember(userId) {
             await client.query('INSERT INTO memberships (group_id, user_id) VALUES ($1, $2)', [groupId, userId]);

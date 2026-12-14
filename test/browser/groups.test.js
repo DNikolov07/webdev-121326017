@@ -219,3 +219,100 @@ test('AC-44 AC-47 no automatic network retry, draft retained, token errors expla
   await page.fire(e['create-form'], 'submit');
   assert.equal(page.redirect, '/login');
 });
+
+const owned = { groups: [group], leaveableGroupIds: [], editableGroups: [{ id: 3, maxMembers: 2 }] };
+
+test('AC-50 AC-51 full owner card edits total capacity and protects open drafts', async () => {
+  const page = await screen(owned);
+  assert.equal(page.lastOptions.headers['X-Include-Editable-Groups'], '1');
+  const e = page.elements;
+  const edit = page.button('Edit group');
+  assert.ok(edit);
+  assert.equal(page.button('Join'), undefined);
+  assert.equal(page.button('Leave group'), undefined);
+  await page.fire(edit);
+  assert.equal(e['create-name'].value, group.name);
+  assert.equal(e['create-course'].value, 'MA102');
+  assert.equal(e['create-capacity'].value, '2');
+  assert.equal(e['create-name'].focused, true);
+  assert.equal(e['create-submit'].textContent, 'Save changes');
+  e['create-name'].value = 'Draft';
+  await page.fire(e['create-toggle']);
+  assert.equal(e['create-name'].value, 'Draft');
+  await page.fire(e['create-cancel']);
+  assert.equal(edit.focused, true);
+  assert.equal(page.requests.length, 1);
+  await openForm(page);
+  await page.fire(edit);
+  assert.equal(e['create-name'].value, '<Team>');
+  assert.equal(e['create-submit'].textContent, 'Create group');
+  await page.fire(e['create-cancel']);
+  await page.fire(edit);
+  e['create-name'].value = 'Keep this draft';
+  page.answers.push(reply(empty));
+  await page.search('OTHER');
+  assert.equal(e['create-name'].value, 'Keep this draft');
+  assert.equal(e['create-panel'].hidden, false);
+  e['create-toggle'].focused = false;
+  await page.fire(e['create-cancel']);
+  assert.equal(e['create-toggle'].focused, true);
+});
+
+test('AC-57 repeat save, conflict and network failure preserve the draft without automatic retry', async () => {
+  const page = await screen(owned);
+  const e = page.elements;
+  await page.fire(page.button('Edit group'));
+  e['edit-csrf'].value = 'edit';
+  e['create-capacity'].value = '1';
+  let finish;
+  page.answers.push(new Promise(resolve => { finish = resolve; }), undefined, reply({}, 401));
+  await page.fire(e['create-form'], 'submit');
+  await page.fire(e['create-form'], 'submit');
+  assert.deepEqual(page.requests.slice(1), [['/api/groups/3', 'PUT']]);
+  assert.equal(page.lastOptions.headers['X-CSRF-Token'], 'edit');
+  assert.deepEqual(JSON.parse(page.lastOptions.body), { name: group.name, courseCode: 'MA102', maxMembers: 1 });
+  finish(reply({ field: 'maxMembers', error: 'At least 2' }, 409));
+  await settle();
+  assert.equal(e['create-error'].textContent, 'At least 2');
+  assert.equal(e['create-capacity']['aria-invalid'], 'true');
+  await page.fire(e['create-form'], 'submit');
+  assert.equal(page.requests.length, 3);
+  assert.equal(e['create-capacity'].value, '1');
+  assert.equal(e['create-submit'].disabled, false);
+  await page.fire(e['create-form'], 'submit');
+  assert.equal(page.redirect, '/login');
+});
+
+test('AC-57 changing course preserves the filter and confirmation when refresh fails', async () => {
+  const page = await screen(owned);
+  const e = page.elements;
+  page.answers.push(reply(owned));
+  await page.search('MA102');
+  await page.fire(page.button('Edit group'));
+  e['create-course'].value = 'CS1';
+  page.answers.push(reply({ group: { ...group, name: '<Edited>', courseCode: 'CS1', maxMembers: 2 } }), reply({}, 500));
+  await page.fire(e['create-form'], 'submit');
+  assert.equal(page.requests.at(-1)[0], '/api/groups?courseCode=MA102');
+  assert.equal(page.list.children.length, 0);
+  assert.equal(e['groups-error'].hidden, false);
+  assert.match(e['create-success'].textContent, /<Edited>.*CS1/);
+  assert.equal(e['create-link'].href, '/groups/3');
+  assert.equal(e['create-link'].focused, true);
+});
+
+test('AC-50 AC-57 same IDs refresh in server order with updated title and capacity', async () => {
+  const second = { ...group, id: 4, name: 'Zeta' };
+  const page = await screen({ ...owned, groups: [group, second] });
+  assert.ok(page.button('Join'));
+  await page.fire(page.button('Edit group'));
+  const e = page.elements;
+  e['create-name'].value = 'Zulu';
+  e['create-capacity'].value = '6';
+  const saved = { ...group, name: 'Zulu', freePlaces: 4 };
+  page.answers.push(reply({ group: { ...saved, maxMembers: 6 } }),
+    reply({ ...owned, groups: [second, saved], editableGroups: [{ id: 3, maxMembers: 6 }] }));
+  await page.fire(e['create-form'], 'submit');
+  assert.deepEqual(page.list.children.map(card => card.children[0].textContent), ['Zeta', 'Zulu']);
+  await page.fire(page.button('Edit group'));
+  assert.equal(e['create-capacity'].value, '6');
+});

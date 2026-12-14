@@ -19,6 +19,7 @@
     <section id="create-panel" class="card" aria-labelledby="create-heading" hidden>
       <h2 id="create-heading">Create a study group</h2>
       <form id="create-form" class="stack" novalidate>
+        <input type="hidden" id="edit-csrf" value="{{editGroupCsrf}}">
         <input type="hidden" id="create-csrf" value="{{createGroupCsrf}}">
         <div class="field">
           <label for="create-name">Group title</label>

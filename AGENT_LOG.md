@@ -461,3 +461,16 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.65% for lines, 97.53% for branches and 96.03% for functions. The Exercise 3 checker passed 18/18 checks.
 - The student confirmed that all 14 manual browser checklist items passed.
 - Live Google verification remains pending. Automated Google tests used doubles. Persistent organizer-specific card controls are deferred to Step 3. Duplicate submission protection applies to one form, so independent tabs can still create similar groups.
+
+## Slice 5 — Step 3 · Edit study groups
+
+- The supervisor approved organizer-only editing of active study groups under AC-50 through AC-58. Organizers see Edit group in place of Join and can update the title, course code and maximum participants in a prefilled form.
+- Creation and editing share validation, including the integer capacity limit of 1–100. PUT /api/groups/:id requires a dedicated session-bound edit CSRF token. The service checks organizer identity and counts members under the same row lock used for joins and cancellations. Capacity may equal the membership count but cannot fall below it.
+- Successful edits preserved group identity, organizer, memberships and scheduled sessions. Automated tests compared the stored group and related rows before and after editing.
+- Before destructive tests, verified that local PostgreSQL owned the port 5432 listeners. Read-only checks confirmed cluster identifier 7718851530242439861 and distinct OIDs for studygroups (16384) and studygroups_test (16390). Only the disposable studygroups_test database was reset.
+- Both concurrency tests passed using independent real PostgreSQL clients. PostgreSQL confirmed that the second request waited in each case. When the join acquired the lock first, the capacity reduction returned 409. When the edit acquired it first, the join returned 409 “Group Full”. Neither outcome exceeded capacity.
+- The rollback test passed. An injected failure after a real update triggered rollback and client release. A separate read confirmed that the original group and related rows were unchanged.
+- All 17 new tests failed before implementation and passed afterward. The focused suite passed 47/47 and the full suite passed 271/271.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.67% for lines, 97.53% for branches and 96.23% for functions. The Exercise 3 checker passed 18/18 checks.
+- The student confirmed that all 16 manual browser checklist items passed.
+- The last valid concurrent organizer edit wins. Already-open tabs can display stale information until refreshed. Live Google verification remains pending.

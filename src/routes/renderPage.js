@@ -11,10 +11,11 @@ function renderPage(file) {
   return (req, res) => {
     const values = {
       displayName: req.session.displayName.replace(/[&<>"']/g, char => entities[char]),
+      editGroupCsrf: req.session.editGroupCsrf,
       createGroupCsrf: req.session.createGroupCsrf,
       csrf: req.session.logoutCsrf,
     };
-    const html = template.replace(/{{(displayName|csrf|createGroupCsrf)}}/g, (_, key) => values[key]);
+    const html = template.replace(/{{(displayName|csrf|createGroupCsrf|editGroupCsrf)}}/g, (_, key) => values[key]);
     return res.set('Cache-Control', 'no-store').send(html);
   };
 }

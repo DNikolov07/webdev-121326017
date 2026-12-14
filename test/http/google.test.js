@@ -35,9 +35,9 @@ async function fixture(t, options = {}) {
   const server = app.listen(0, '127.0.0.1');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   await once(server, 'listening');
-  const get = (path, sid = '', body, headers = {}) => fetch('http://127.0.0.1:' + server.address().port + path, {
+  const get = (path, sid = '', body, headers = {}, method = body ? 'POST' : 'GET') => fetch('http://127.0.0.1:' + server.address().port + path, {
     redirect: 'manual', headers: { cookie: sid, origin, 'x-forwarded-proto': 'https', ...headers },
-    method: body ? 'POST' : 'GET', body,
+    method, body,
   });
   async function begin() {
     const r = await get('/auth/google');
@@ -195,4 +195,37 @@ test('AC-43 AC-45 pending Google proof cannot create, confirmed account becomes 
   const token = html.match(/id="create-csrf" value="([^"]+)"/)[1];
   assert.equal((await create(session, token)).status, 201);
   assert.deepEqual(writes, [['Team', 'CS201', 5, 8], [9, 8]]);
+});
+
+test('AC-53 Google pending cannot edit, confirmed organizer can edit only their group', async t => {
+  let owner = 8;
+  const pool = {
+    async query(sql) {
+      return { rows: sql.includes('WHERE google_sub') ? [] :
+        [{ id: 8, display_name: 'Student', password_hash: 'hash', google_sub: null }] };
+    },
+    async connect() {
+      return {
+        async query(sql) {
+          if (sql.includes('FOR UPDATE')) return { rows: [{ id: 1, status: 'active', owner_id: owner, max_members: 5 }] };
+          if (sql.includes('count(*)')) return { rows: [{ n: 1 }] };
+          if (sql.includes('UPDATE groups')) return { rows: [{ id: 1, name: 'Team', course_code: 'CS1', max_members: 2 }] };
+          return {};
+        },
+        release() {},
+      };
+    },
+  };
+  const { get, pending } = await fixture(t, { pool });
+  const { sid, csrf } = await pending();
+  const edit = (session, token) => get('/api/groups/1', session,
+    JSON.stringify({ name: 'Team', courseCode: 'CS1', maxMembers: 2 }),
+    { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, 'PUT');
+  assert.equal((await edit(sid, csrf)).status, 401);
+  const session = cookie(await get('/auth/google/link', sid, new URLSearchParams({ csrf, password: 'ok' })));
+  const html = await (await get('/groups', session)).text();
+  const token = html.match(/id="edit-csrf" value="([^"]+)"/)[1];
+  assert.equal((await edit(session, token)).status, 200);
+  owner = 9;
+  assert.equal((await edit(session, token)).status, 403);
 });

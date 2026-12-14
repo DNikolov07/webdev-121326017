@@ -199,3 +199,8 @@ a.brand:hover { text-decoration: underline; }
 .create-result, .group-card h2, #group-name { overflow-wrap: anywhere; }
 .create-result a { display: inline-block; margin-bottom: var(--space-3); }
 .create-result a[hidden] { display: none; }
+
+.group-card__edit { margin-top: var(--space-2); }
+.group-card__edit:disabled, #create-toggle:disabled { cursor: default; }
+.group-card__edit:focus-visible { outline-color: var(--color-accent); }
+#create-panel { scroll-margin-block: var(--space-3); }

@@ -1,4 +1,4 @@
-// Rules for creating, listing, joining and leaving study groups. Knows nothing about HTTP or MCP.
+// Rules for creating, editing, listing, joining and leaving study groups. Knows nothing about HTTP or MCP.
 
 // The messages a student sees. They live here so the HTTP API and the MCP server say the same thing.
 const JOINED = 'You joined this group';
@@ -47,8 +47,7 @@ class CreateGroupError extends Error {
   }
 }
 
-// The authenticated user is a separate argument, never a property of the submitted form.
-async function createGroup({ groups }, userId, input) {
+function validateGroup(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).some(key => !['name', 'courseCode', 'maxMembers'].includes(key))) {
     throw new CreateGroupError('Submit only the group title, course code and maximum participants.');
@@ -65,11 +64,48 @@ async function createGroup({ groups }, userId, input) {
   if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 100) {
     throw new CreateGroupError('Enter a whole number from 1 to 100.', 'maxMembers');
   }
-  const saved = await groups.insertWithOwner({ name, courseCode: course.toUpperCase(), maxMembers, ownerId: userId });
+  return { name, courseCode: course.toUpperCase(), maxMembers };
+}
+
+// Keep the authenticated user separate from the submitted fields.
+async function createGroup({ groups }, userId, input) {
+  const saved = await groups.insertWithOwner({ ...validateGroup(input), ownerId: userId });
   return {
     message: 'Study group created',
     group: { id: saved.id, name: saved.name, courseCode: saved.courseCode, freePlaces: freePlaces(saved.maxMembers, 1) },
   };
+}
+
+class EditGroupError extends Error {
+  constructor(code, message, minimum) {
+    super(message);
+    this.name = 'EditGroupError';
+    this.code = code;
+    if (code === 'capacity') {
+      this.field = 'maxMembers';
+      this.minimum = minimum;
+    }
+  }
+}
+
+async function editGroup({ groups }, { groupId, userId }, input) {
+  if (!validGroupId(groupId)) throw new EditGroupError('not_found', JOIN_MESSAGES.not_found);
+  return groups.inGroupTransaction(groupId, async tx => {
+    if (!tx.group || tx.group.status !== 'active') throw new EditGroupError('not_found', JOIN_MESSAGES.not_found);
+    if (!isOwner(tx.group, userId)) throw new EditGroupError('forbidden', 'Only the organizer can edit this group.');
+    const values = validateGroup(input);
+    // Count after acquiring the same row lock as joins and cancellations.
+    const count = await tx.countMembers();
+    if (values.maxMembers < count) {
+      throw new EditGroupError('capacity',
+        `This group has ${count} members. Set maximum participants to at least ${count}.`, count);
+    }
+    const saved = await tx.update(values);
+    return {
+      message: 'Study group updated',
+      group: { ...saved, freePlaces: freePlaces(saved.maxMembers, count) },
+    };
+  });
 }
 
 // Course codes are compared without regard to case or surrounding spaces: " cs201 " is CS201.
@@ -86,20 +122,26 @@ async function listActiveGroups(deps, { courseCode } = {}) {
 }
 
 // Only the matching groups contribute IDs. Keep viewer information out of the public group objects.
-async function listGroupsForViewer({ groups }, { courseCode, userId }) {
+async function listGroupsForViewer({ groups }, { courseCode, userId, includeEditable }) {
+  const result = { groups: [], leaveableGroupIds: [] };
+  if (includeEditable) result.editableGroups = [];
   if (courseCode !== undefined && (typeof courseCode !== 'string' || !courseCode.trim())) {
-    return { groups: [], leaveableGroupIds: [] };
+    return result;
   }
   const rows = await groups.listActiveWithMemberCounts(userId);
   const wanted = courseCode === undefined ? rows : rows.filter((g) => sameCourse(g.courseCode, courseCode));
-  const visible = wanted.map((g) => ({
+  result.groups = wanted.map((g) => ({
     id: g.id,
     name: g.name,
     courseCode: g.courseCode,
     freePlaces: freePlaces(g.maxMembers, g.memberCount),
   }));
-  const leaveableGroupIds = wanted.filter(g => g.isMember && !isOwner(g, userId)).map(g => g.id);
-  return { groups: visible, leaveableGroupIds };
+  result.leaveableGroupIds = wanted.filter(g => g.isMember && !isOwner(g, userId)).map(g => g.id);
+  if (includeEditable) {
+    result.editableGroups = wanted.filter(g => isOwner(g, userId))
+      .map(({ id, maxMembers }) => ({ id, maxMembers }));
+  }
+  return result;
 }
 
 /**
@@ -153,4 +195,4 @@ async function leaveGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };
+module.exports = { editGroup, EditGroupError, createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };

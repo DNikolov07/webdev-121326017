@@ -72,9 +72,17 @@ Where this code does not match its own layering: the check on the group id is sp
 
 ### Creating groups (Slice 5 Step 2)
 
-Authenticated POST /api/groups accepts JSON with only `name`, `courseCode` and numeric `maxMembers`. The groups route verifies a dedicated session-bound X-CSRF-Token and passes the session user ID separately. The service trims a single-line title (1–120 UTF-16 units), trims and uppercases a course code (1–20 ASCII letters or digits starting with a letter), and requires an integer from 1 to 100. Only creation uses this upper bound. The data layer inserts the active group and its organizer membership on one client in one transaction.
+Authenticated POST /api/groups accepts JSON with only `name`, `courseCode` and numeric `maxMembers`. The groups route verifies a dedicated session-bound X-CSRF-Token and passes the session user ID separately. The service trims a single-line title (1–120 UTF-16 units), trims and uppercases a course code (1–20 ASCII letters or digits starting with a letter), and requires an integer from 1 to 100. Editing shares these validation rules. The data layer inserts the active group and its organizer membership on one client in one transaction.
 
 After commit, 201 returns a message and a group containing id, name, courseCode and freePlaces, with Location pointing to /api/groups/{id}. Invalid data returns 400, unauthenticated requests 401, invalid tokens 403, oversized bodies 413 and non-JSON requests 415. Unexpected failures use the generic 500 response. The existing list and MCP contracts are unchanged.
+
+### Editing groups (Slice 5 Step 3)
+
+The list page sends X-Include-Editable-Groups: 1 on GET /api/groups to request an additional `editableGroups` array of id and maxMembers for matching active groups organized by the viewer. The default list and public MCP summaries retain their existing fields. The organizer sees Edit group in place of Join and edits prefilled values in the shared form. Only one draft is open at a time.
+
+Authenticated PUT /api/groups/:id accepts the same complete three fields as creation and requires a separate edit X-CSRF-Token. The service checks active status and organizer identity on the row locked by inGroupTransaction, then validates and counts memberships. Joins, cancellations and edits serialize on that row. A valid capacity below membership returns 409 with field maxMembers and the current minimum. Equality leaves zero places. The update changes only name, course_code and max_members. A later valid organizer save can overwrite an earlier edit.
+
+After commit, 200 returns a message and a group containing id, name, courseCode, maxMembers and freePlaces. Invalid fields return 400, unauthenticated requests 401, token or organizer failures 403, unavailable targets 404, oversized bodies 413 and non-JSON requests 415. Database failures use the generic 500 response.
 
 ### Screen rendering (Exercise 4)
 
@@ -182,6 +190,17 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-48] Success shows the new group and an Open group link even outside the filter or after refresh failure. The saved group opens with organizer controls and persists across reload.
 - [AC-49] The organizer consumes one place. Capacity 1 is full and capacity 100 leaves 99 free. Duplicate joins, owner leave restrictions, final-place handling and scheduling permissions are preserved. HTTP and MCP listings agree.
 
+### Slice 5 Step 3 — Edit study groups
+- [AC-50] Organizers see Edit group instead of Join and no Leave group on owned active cards, including full and filtered groups. Other students retain their controls and receive no editable values for those groups.
+- [AC-51] Edit opens a labeled keyboard-accessible form prefilled with title, course and total capacity. Cancel writes nothing and restores focus. Opening another form cannot silently discard a draft.
+- [AC-52] Successful organizer edits return 200 and persist normalized fields and recalculated free places while preserving the group ID, owner, status, creation time, memberships and scheduled sessions.
+- [AC-53] Unsigned and pending users receive 401. Wrong or missing edit tokens and non-organizers receive 403. Invalid, missing and closed targets return 404 with valid credentials. Refusals leave data intact.
+- [AC-54] Step 2 validation applies to edits, including integer capacity 1–100. Invalid input and unexpected identity fields return 400 without changes.
+- [AC-55] Capacity equal to membership succeeds with zero free places. A lower valid capacity returns 409 with the current minimum and leaves every field unchanged.
+- [AC-56] Joining and reducing capacity serialize on the same lock in both orders. Failed transactions leave no partial update.
+- [AC-57] The form announces saving, prevents duplicate saves, preserves drafts on failure and never automatically retries. Successful changes refresh values and ordering, preserve search and leave a working confirmation link even when filtered out or refresh fails.
+- [AC-58] HTTP and MCP agree on updated names, courses and free places. Default list and MCP response shapes stay unchanged. MCP exposes no organizer metadata or edit tool.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -234,6 +253,15 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-47 | `test/browser/groups.test.js` checks pending submissions, network failure and recovery. |
 | AC-48 | `test/browser/groups.test.js` and `test/http/createGroup.test.js` check confirmation, link, saved details and ownership. |
 | AC-49 | `test/services/createGroup.test.js`, `test/http/createGroup.test.js`, `test/mcp/tools.test.js` check capacity, permissions and cross-interface listings. |
+| AC-50 | `test/services/editGroup.test.js`, `test/http/editGroup.test.js`, `test/browser/groups.test.js` check filtered metadata and organizer controls. |
+| AC-51 | `test/browser/groups.test.js` checks prefill, cancel, focus and draft protection. |
+| AC-52 | `test/services/editGroup.test.js` and `test/http/editGroup.test.js` verify normalized results and preserved related data. |
+| AC-53 | `test/services/editGroup.test.js`, `test/http/editGroup.test.js`, `test/http/google.test.js` check locked ownership, authentication, tokens and targets. |
+| AC-54 | `test/services/editGroup.test.js` and `test/http/editGroup.test.js` check shared validation and refusals. |
+| AC-55 | `test/services/editGroup.test.js` and `test/http/editGroup.test.js` check equality and conflict. |
+| AC-56 | `test/http/editGroup.test.js` verifies blocking and rollback. `test/services/editGroup.test.js` checks error propagation. |
+| AC-57 | `test/browser/groups.test.js` checks duplicate submission, failures, filter, order and confirmation. |
+| AC-58 | `test/http/editGroup.test.js` and `test/mcp/tools.test.js` check response compatibility and updated listings. |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

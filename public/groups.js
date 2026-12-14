@@ -1,5 +1,5 @@
 // Groups screen: loading, empty, error and success states for the list of active study groups,
-// and for joining or leaving a group.
+// creation, organizer editing and membership actions.
 (() => {
   const list = document.getElementById('groups-list');
   const status = document.getElementById('groups-status');
@@ -26,7 +26,7 @@
     free.textContent = freePlacesText(n);
   }
 
-  function card(group, eligible) {
+  function card(group, eligible, maxMembers) {
     const li = document.createElement('li');
     li.className = 'card group-card';
     li.dataset.groupId = group.id;
@@ -49,6 +49,20 @@
 
     const button = document.createElement('button');
     button.type = 'button';
+    if (maxMembers !== undefined) {
+      button.className = 'button button--secondary group-card__edit';
+      button.textContent = 'Edit group';
+      button.setAttribute('aria-describedby', name.id);
+      button.setAttribute('aria-controls', 'create-panel');
+      button.addEventListener('click', () => editor.open({ ...group, maxMembers }));
+      showFreePlaces(free, group.freePlaces);
+      li.append(name, course, link, free, button);
+      cards.set(group.id, {
+        group, maxMembers, editButton: button,
+        update: count => showFreePlaces(free, count),
+      });
+      return li;
+    }
     button.className = 'button group-card__join';
     button.textContent = 'Join';
     button.setAttribute('aria-describedby', name.id); // "Join", described by the group's name
@@ -131,7 +145,7 @@
     leave.addEventListener('click', () => start('leave'));
     controls();
     update(group.freePlaces, eligible);
-    cards.set(group.id, { update, finish });
+    cards.set(group.id, { group, update, finish });
     return li;
   }
 
@@ -160,7 +174,7 @@
     } finally {
       pending.delete(id);
     }
-    cards.get(id)?.finish(action, result, problem);
+    cards.get(id)?.finish?.(action, result, problem);
     if (result) load(true);
   }
 
@@ -186,7 +200,9 @@
 
     let res;
     try {
-      res = await fetch('/api/groups' + query, { headers: { Accept: 'application/json' } });
+      res = await fetch('/api/groups' + query, {
+        headers: { Accept: 'application/json', 'X-Include-Editable-Groups': '1' },
+      });
     } catch {
       if (request !== latestRequest) return;
       showError('Could not reach the server. Check your connection and try again.');
@@ -206,13 +222,21 @@
 
     const { groups, leaveableGroupIds } = body;
     const eligible = new Set(leaveableGroupIds);
-    // Keep existing cards during a refresh so live feedback and keyboard focus survive.
-    if (refresh && cards.size && cards.size === groups.length && groups.every(g => cards.has(g.id))) {
+    const editable = new Map((body.editableGroups || []).map(g => [g.id, g.maxMembers]));
+    // Reuse cards for count-only refreshes. Other changes need fresh controls and server order.
+    const previous = [...cards.values()];
+    const unchanged = previous.length === groups.length && groups.every((g, index) => {
+      const old = previous[index];
+      return old.group.id === g.id && old.group.name === g.name && old.group.courseCode === g.courseCode &&
+        old.maxMembers === editable.get(g.id);
+    });
+    if (refresh && cards.size && unchanged) {
       for (const group of groups) cards.get(group.id).update(group.freePlaces, eligible.has(group.id));
     } else {
       cards.clear();
-      list.replaceChildren(...groups.map(group => card(group, eligible.has(group.id))));
+      list.replaceChildren(...groups.map(group => card(group, eligible.has(group.id), editable.get(group.id))));
     }
+    editor.syncButtons();
     list.setAttribute('aria-busy', 'false');
     if (groups.length === 0) {
       status.textContent = filtered
@@ -223,7 +247,7 @@
     }
   }
 
-  function setupCreation() {
+  function setupGroupForm() {
     const byId = id => document.getElementById('create-' + id);
     const form = byId('form');
     const toggle = byId('toggle');
@@ -237,6 +261,8 @@
     const fields = { name: byId('name'), courseCode: byId('course'), maxMembers: byId('capacity') };
     const hints = { name: '', courseCode: 'course-hint', maxMembers: 'capacity-hint' };
     let busy = false;
+    let openDraft = false;
+    let editingId = null;
 
     function clearError() {
       error.hidden = true;
@@ -259,33 +285,57 @@
       }
     }
 
-    function setOpen(open) {
-      if (busy) return;
-      clearError();
-      toggle.setAttribute('aria-expanded', String(open));
-      panel.hidden = !open;
-      if (open) fields.name.focus();
-      else for (const input of Object.values(fields)) input.value = '';
+    function syncButtons() {
+      toggle.disabled = openDraft;
+      toggle.setAttribute('aria-expanded', String(openDraft && editingId === null));
+      for (const [id, card] of cards) {
+        if (!card.editButton) continue;
+        card.editButton.disabled = openDraft;
+        card.editButton.setAttribute('aria-expanded', String(editingId === id));
+      }
+    }
+
+    function open(group) {
+      if (openDraft) return;
+      openDraft = true;
+      editingId = group?.id ?? null;
+      byId('heading').textContent = group ? 'Edit study group' : 'Create a study group';
+      submit.textContent = group ? 'Save changes' : 'Create group';
+      fields.name.value = group?.name ?? '';
+      fields.courseCode.value = group?.courseCode ?? '';
+      fields.maxMembers.value = group ? String(group.maxMembers) : '';
+      panel.hidden = false;
+      syncButtons();
+      fields.name.focus();
     }
 
     function close() {
-      setOpen(false);
-      toggle.focus();
+      openDraft = false;
+      editingId = null;
+      clearError();
+      panel.hidden = true;
+      for (const input of Object.values(fields)) input.value = '';
+      syncButtons();
     }
 
-    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
-    cancel.addEventListener('click', close);
+    toggle.addEventListener('click', () => open());
+    cancel.addEventListener('click', () => {
+      if (busy) return;
+      const trigger = cards.get(editingId)?.editButton ?? toggle;
+      close();
+      trigger.focus();
+    });
 
     function setBusy(value) {
       busy = value;
       form.setAttribute('aria-busy', String(value));
-      for (const control of [toggle, submit, cancel, ...Object.values(fields)]) control.disabled = value;
-      progress.textContent = value ? 'Creating group…' : '';
+      for (const control of [submit, cancel, ...Object.values(fields)]) control.disabled = value;
+      progress.textContent = value ? (editingId === null ? 'Creating group…' : 'Saving changes…') : '';
     }
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (busy) return;
+      if (busy || !openDraft) return;
       clearError();
       const name = fields.name.value.trim();
       const courseCode = fields.courseCode.value.trim();
@@ -303,38 +353,48 @@
       setBusy(true);
       success.textContent = '';
       link.hidden = true;
+      const editing = editingId !== null;
+      const url = editing ? '/api/groups/' + editingId : '/api/groups';
+      const token = editing ? document.getElementById('edit-csrf') : byId('csrf');
       let res, body;
       try {
-        res = await fetch('/api/groups', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': byId('csrf').value },
+        res = await fetch(url, {
+          method: editing ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token.value },
           body: JSON.stringify({ name, courseCode, maxMembers }),
         });
         body = await res.json().catch(() => null);
       } catch {
-        // The server might already have committed. Never replay a creation request.
+        // The server might already have committed. Never replay a mutation.
         res = null;
       } finally {
         setBusy(false);
       }
       if (res?.status === 401) return window.location.assign('/login');
-      if (res?.status === 403) return showProblem('Reload the page before creating a group.');
-      if (res?.status === 400 && body?.error) return showProblem(body.error, body.field);
+      if (res?.status === 403) return showProblem(body?.error || 'Reload the page before trying again.');
+      if (res?.status === 404) return showProblem('Group not found. Reload the page to check available groups.');
+      if ([400, 409].includes(res?.status) && body?.error) return showProblem(body.error, body.field);
       const group = body?.group;
-      if (res?.status !== 201 || !Number.isInteger(group?.id)) {
-        return showProblem('Could not confirm creation. Check the list before trying again.');
+      if (res?.status !== (editing ? 200 : 201) || !Number.isInteger(group?.id)) {
+        return showProblem(editing
+          ? 'Could not confirm the change. Check the list before trying again.'
+          : 'Could not confirm creation. Check the list before trying again.');
       }
 
-      setOpen(false);
-      success.textContent = `Study group created: ${group.name} · ${group.courseCode} · ${freePlacesText(group.freePlaces)}. `;
+      close();
+      const action = editing ? 'updated' : 'created';
+      success.textContent = `Study group ${action}: ${group.name} · ${group.courseCode} · ${freePlacesText(group.freePlaces)}. `;
       link.href = '/groups/' + group.id;
       link.hidden = false;
       link.focus();
-      load(true);
+      // Clear stale cards after an edit, even if the filtered reload fails.
+      load(!editing);
     });
+
+    return { open, syncButtons };
   }
 
-  setupCreation();
+  const editor = setupGroupForm();
   search.addEventListener('submit', (event) => {
     event.preventDefault();
     submittedCourse = courseInput.value;

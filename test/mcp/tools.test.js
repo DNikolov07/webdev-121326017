@@ -199,3 +199,24 @@ test('AC-49 HTTP-created group matches open_groups before and after the last pla
     }
   }
 });
+
+test('AC-58 editing moves public MCP listings and preserves the capacity rule', async () => {
+  const cookie = cookieFrom(await app.request('/api/login', { method: 'POST',
+    body: { email: 'ana@example.com', password: SEED_PASSWORD } }));
+  const html = await (await app.request('/groups', { cookie })).text();
+  const token = html.match(/id="edit-csrf" value="([^"]+)"/)[1];
+  const id = await groupId('Linear algebra duo');
+  const res = await fetch(app.base + '/api/groups/' + id, {
+    method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+    body: JSON.stringify({ name: 'Algebra trio', courseCode: 'MA103', maxMembers: 3 }),
+  });
+  assert.equal(res.status, 200);
+  for (const courseCode of ['MA102', 'MA103']) {
+    const expected = courseCode === 'MA102' ? [] : [{ id, name: 'Algebra trio', courseCode, freePlaces: 1 }];
+    assert.deepEqual(await apiGroupsFor(courseCode), expected);
+    const listed = await callTool(tokens.carla, 'open_groups', { courseCode });
+    assert.deepEqual(listed.structuredContent, { groups: expected });
+  }
+  assert.equal((await callTool(tokens.carla, 'join_group', { groupId: id })).isError, false);
+  assert.equal((await apiGroupsFor('MA103'))[0].freePlaces, 0);
+});

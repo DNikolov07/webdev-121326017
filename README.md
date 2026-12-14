@@ -1,71 +1,62 @@
-# Web Development course · your workspace
+# CoLearn
 
-This repository is your workspace for the whole course: Exercise 1 in `mcp-server/`, and your project (Exercises 2–5) in the rest of it. Everything runs in your browser through GitHub Codespaces, so nothing needs to be installed on your laptop.
+CoLearn helps students find study groups by course code and arrange study sessions. The course project option is **Study groups**. The application uses Node.js 22, Express, PostgreSQL and server-rendered HTML with browser JavaScript.
 
-By the end you hand in one working application: a backend and a frontend over a real database, sign-in with a password **and** with a provider, a feature that uses a model, your own MCP server over the same data, a UI that holds up on a phone and a keyboard, and tests that trace to the criteria in your spec. The full target is on the course site under **Resources → The course project**, and the questions you will be asked about it are under **Resources → The defence**. Read both before you start Exercise 2.
+## Using CoLearn
 
-## Start
+- Sign in with an existing account. If Google is configured, confirm your CoLearn password when linking your account for the first time. Use **Sign out** in the account header to end the current session.
+- Open **Study groups** to browse active groups or search by course code. Full groups remain visible. Join a group with a free place or leave a group you joined. Organizers cannot leave their own groups.
+- Choose **+ Create group** to become its organizer and first member. The limit of 1–100 includes the organizer. Organizers can edit their groups without reducing capacity below current membership. Closing a group removes it from active views and retains its records. There is no reopen action.
+- Open a group to view upcoming sessions. Only the organizer can see registered members, schedule or delete sessions, or request an editable plan suggestion. **Refresh members** updates the roster. Reload the page to update both the roster and available places.
 
-1. On the course template page, click **Use this template → Create a new repository**. Make it **public** and name it `webdev-<your faculty number>`.
-2. Your repository is public, so the lecturer and your Exercise 5 review partner can read it without an invitation. That also means **no keys, passwords or client secrets ever go into it**: put them in **Settings → Secrets and variables → Codespaces** instead, where the workspace picks them up as environment variables.
-3. Click **Code → Codespaces → Create codespace on main**. The first start takes a few minutes while the tools are installed.
-4. When the terminal shows `Workspace ready`, type `gemini` and follow the sign-in steps on the course setup page.
-5. Fill in `AGENTS.md` as you go, and add one entry to `AGENT_LOG.md` and `USAGE.md` after every agent session.
+The optional plan generator sends the title and notes to an external provider. Keep personal information out of those fields. You can write a plan manually if suggestions are unavailable. A suggestion is saved only when you schedule the session.
 
-The course setup page explains accounts, sign-in, free limits and what to do if something goes wrong.
+## Run locally
 
-## What is already here
+Use Node.js 22, npm and a local PostgreSQL server. The examples below assume the course Codespace and a running PostgreSQL cluster on port 5432.
 
-| Path | What it is for |
-|---|---|
-| `.devcontainer/` | The workspace definition: Node 22, Python 3.12, PostgreSQL, Docker, GitHub CLI, Gemini CLI |
-| `.gemini/settings.json` | Tells Gemini CLI to read `AGENTS.md`, and where it finds your MCP servers (Exercise 1) |
-| `.vscode/mcp.json` | The same for Copilot, if you use it (the key is `servers`) |
-| `.github/workflows/ci.yml` | Runs your tests, the coverage gate, the MCP conformance check and the spec check on every push |
-| `AGENTS.md` | Instructions your agent reads every session |
-| `SPEC.md` | Your project specification (Exercise 2) |
-| `AGENT_LOG.md`, `USAGE.md` | The logs you keep from Exercise 1 on |
-| `mcp-server/` | Exercise 1, with `lectures.json`, `messages.jsonl` and the self-check `check.mjs` |
-| `checks/` | One self-check per exercise: `node checks/ex2.mjs`, `ex3`, `ex4`, `ex5`, plus `project.mjs` before the defence |
-| `docs/UI.md` | The UI checklist your project is graded against (Exercise 4) |
-| `DEFENSE.md` | Your notes for the defence (Exercise 5) |
-| `.env.example` | Every environment variable your app needs, with placeholder values |
-| `course.json` | How to start your MCP server, and where your deployment answers |
+1. Run `npm ci` to install the locked dependencies.
+2. Start PostgreSQL with `sudo service postgresql start` if needed. Create the local databases once if absent.
 
-## Fill in `course.json` first
+   ```sh
+   sudo su postgres -c "createdb studygroups"
+   sudo su postgres -c "createdb studygroups_test"
+   ```
 
-Two facts about your copy that nobody can work out by reading the code:
+3. Use [.env.example](.env.example) as a reference. Supply a local `DATABASE_URL` for `studygroups` and an independent random `SESSION_SECRET` through the environment or an ignored local `.env`. Keep credentials private. Set `PORT` to override 3000.
+4. Confirm the application database is the intended local development database. Run `npm run migrate` to apply outstanding numbered migrations.
+5. For a disposable development database only, `npm run seed` creates demo accounts and groups. **This wipes existing data and tokens.** Never seed a shared or production database. Use the local demo accounts described in [AGENTS.md](AGENTS.md) and [scripts/demo-data.js](scripts/demo-data.js).
+6. Run `npm start` and visit [the local app](http://localhost:3000). Public `GET /health` returns 200 when PostgreSQL responds and 503 on database failure.
 
-```json
-{
-  "mcp": "npm run mcp",
-  "liveUrl": "https://webdev-121220001.onrender.com"
-}
+For Google login configure all three `GOOGLE_*` settings together and register the matching callback URI. For plan suggestions configure both `GEMINI_API_KEY` and `MODEL_NAME`. Password login and manual scheduling work without either integration.
+
+## Test safely
+
+**The test suite resets its database.** Follow the [database safety checks](AGENTS.md#tests-and-coverage) first. Verify that local PostgreSQL owns port 5432 and confirm the server identity and distinct database OIDs with read-only checks. Export both local URLs explicitly, using `DATABASE_URL` for `studygroups` and `TEST_DATABASE_URL` for disposable `studygroups_test`. Never use Neon for tests. Run these commands sequentially.
+
+```sh
+node checks/ex2.mjs
+npm test
+npm run coverage
+node checks/ex3.mjs
 ```
 
-`mcp` is the command that starts your MCP server, which the Exercise 1 check runs, so
-add an `mcp` script to `package.json` and leave the default alone. `liveUrl` is filled
-in at Exercise 4. The self-checks read both.
+Exercise 3 runs the suite again. Automated provider tests use doubles. Coverage requires 100% of service lines, branches and functions and at least 80% of lines across `src`. CI runs test, coverage, Docker build, MCP and specification jobs on pull requests and pushes to main. Exercise 4 contacts the configured live site even without a URL argument. Reserve it for authorized live verification.
 
-## Check yourself before you hand in
+## MCP server
 
-Each exercise ships a self-check you run from the repository root:
+Start the separate stdio server with `npm run --silent mcp`. The three CoLearn tools require a database connection and a user-bound `MCP_TOKEN`. For an existing local account, `npm run token -- <email>` prints the token once. Keep it private. Only its hash is stored.
 
-```bash
-node mcp-server/check.mjs -- node mcp-server/server.js   # exercise 1
-node checks/ex2.mjs                                       # exercise 2
-node checks/ex3.mjs                                       # exercise 3
-node checks/ex4.mjs https://your-app.onrender.com         # exercise 4, URL optional
-node checks/ex5.mjs                                       # exercise 5
-node checks/project.mjs                                   # the night before the defence
-```
+| Tool | Result |
+| --- | --- |
+| `open_groups` | Active groups for a course, including full groups |
+| `join_group` | Registers the token owner under the same rules as the web app |
+| `my_upcoming_sessions` | Upcoming sessions across the token owner's active groups |
 
-They check **structure**, not quality: they catch a missing section, an unwritten acceptance criterion or a fix committed without its test. Every check must pass before you hand in: an exercise that fails one comes back to you as incomplete. Passing them all is the minimum, not the point. What the work is worth is decided by the evidence you wrote down and by the defence at the end of the course, where you explain your own code.
+Run the protocol check with `node mcp-server/check.mjs -- node mcp-server/server.js` in an isolated local environment. The Docker image runs the HTTP app only.
 
-## Showing your work
+## Deployment and evidence
 
-When an exercise is done, commit and push, so your work is on GitHub and CI has run on it. Then ask the assistant to check your work in the room. They go through the exercise page's **What the assistant checks** list with you, at your codespace, and either accept the exercise or tell you exactly what is still missing.
+Build with `docker build -t studygroups:$(git rev-parse --short HEAD) .`. The image expects runtime configuration and an already migrated database. It performs no migrations or seeding. Use a single application process for this coursework deployment. Restarts clear sessions and pending Google proofs.
 
-## Save your free quota
-
-Stop the codespace when you finish (**Code → Codespaces → … → Stop codespace**) and delete codespaces you no longer need.
+[Specification and acceptance criteria](SPEC.md) · [UI checklist and screenshots](docs/UI.md) · [Readiness and deployment history](READINESS.md) · [Course configuration](course.json) · [Agent log](AGENT_LOG.md) · [Defence notes](DEFENSE.md)

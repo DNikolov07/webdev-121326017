@@ -1,18 +1,20 @@
 # Production Readiness Report — CoLearn
 
-**Date:** 14 December 2026
-**Project:** Study Groups
-**Readiness verdict:** Ready for a coursework demonstration, but not yet ready for unrestricted production use.
+**Local candidate** · CoLearn `8a01f6e` with Slice 5 Steps 1–5. The course project option is Study groups.
+
+**Release status** · Local checks are recorded in section 6. The student confirmed 21/22 final local UI checks. Global UI state verification remains open. This candidate has no confirmed production deployment, live smoke test or release CI result here. Earlier evidence supports a coursework demonstration only. The risks in section 7 still apply.
+
+**Evidence boundary** · The first-person observations, commands, measurements, provider checks and deployment records below come from Exercise 4 on 14 December 2026 or earlier unless explicitly labeled Slice 5. No live service was queried for this local review.
 
 ## 1. Live URL and how to verify it
 
-The application is deployed on Render using Docker and connects to a PostgreSQL database hosted on Neon.
+The Exercise 4 deployment used Docker on Render with PostgreSQL hosted on Neon. The addresses below identify that deployment.
 
 Live URL: https://webdev-121326017.onrender.com
 
 Health endpoint: https://webdev-121326017.onrender.com/health
 
-The application supports password authentication, Google sign-in, course search, group membership management, session scheduling and AI-generated session plans.
+The earlier deployment supported password authentication, Google sign-in, course search, group membership management, session scheduling and AI-generated session plans.
 
 **How I checked:** I opened the live application in a private browser window, signed in with Google and accessed the study groups and group details pages. I also ran:
 
@@ -30,13 +32,13 @@ Database persistence was verified by creating a session titled "Exercise 4 Persi
 
 **How I checked:** I compared the session displayed before and after the redeployment. Its title, date and location were preserved.
 
-GitHub Actions runs five checks: tests, coverage, Docker, MCP and specification checks. All five passed for the restored application.
+GitHub Actions runs five jobs on main pushes and pull requests covering tests, coverage, Docker, MCP and the Exercise 2 specification. All five passed for the restored application.
 
 **How I checked:** I inspected the GitHub Actions results. I also deliberately pushed a failing test and verified that Render did not deploy that commit. After restoring the test, the checks passed and deployment succeeded.
 
 ## 2. Environment variables
 
-Configuration is supplied through environment variables rather than hardcoded production credentials.
+Slice 5 adds no migration, dependency or environment variable relative to `f03217f`. The Docker image still requires a migrated database and runtime configuration. Google linking requires migration 004. The earlier deployment record below describes its application. Current remote settings and schema have not been rechecked.
 
 | Variable | Purpose | Requirement |
 | --- | --- | --- |
@@ -229,7 +231,15 @@ Credentials exposed during earlier development screenshots were treated as secur
 
 These actions do not establish that unauthorized access never occurred. The repository history search also cannot guarantee the absence of every possible secret.
 
-### Authentication and authorization
+### Slice 5 authorization and privacy
+
+Both login methods establish the shared account header. POST /logout checks a session-bound CSRF token and destroys the current session. Group creation, editing and closure each use a separate CSRF token. Creation registers the organizer atomically. Editing enforces the current membership floor. Closing preserves group, membership and session records while removing the group from active views.
+
+AC-3 is implemented. The service checks active status and organizer identity under the same parent row lock used by membership changes and closure before reading names. GET /api/groups/:id/members returns only displayName entries with no-store. Unsigned or pending users receive 401, active non-organizers 403 and missing or closed groups 404. Group summaries and MCP tools carry no roster.
+
+**How I checked** · The local suite exercises service authorization, HTTP responses, both lock orders and rollback, and browser behavior with simulated responses. See the [AC-3 traceability row](SPEC.md#traceability) and the [student checklist results](docs/UI.md#evidence-by-revision).
+
+### Earlier authentication and authorization checks
 
 Passwords are stored as bcrypt hashes. Protected API routes require an authenticated session. Group membership actions use the authenticated user's identity rather than a user ID supplied by the browser.
 
@@ -239,11 +249,11 @@ Passwords are stored as bcrypt hashes. Protected API routes require an authentic
 
 Google authentication uses the authorization-code flow with state, nonce, PKCE S256 and signed ID-token validation.
 
-The first account link requires a verified email, an unambiguous existing account and confirmation of that account's Study Groups password. Later sign-ins use the verified Google subject.
+The first account link requires a verified email, an unambiguous existing account and confirmation of that account's CoLearn password. Later sign-ins use the verified Google subject.
 
 **How I checked:** I configured the authorized Google callback URL, applied migration 004 to Neon and linked the existing Ana account. A database query confirmed that the original user with ID 1 was linked and the other two users remained unlinked. No duplicate account was created.
 
-After redeployment, I signed in with Google again without repeating the Study Groups password confirmation.
+After redeployment, I signed in with Google again without repeating the CoLearn password confirmation.
 
 ### HTTPS and sessions
 
@@ -251,30 +261,34 @@ The production website uses HTTPS. Production session cookies are configured wit
 
 **How I checked:** I inspected the application configuration, reviewed the authentication tests and successfully authenticated through the live HTTPS website.
 
-### Automated verification
+### Slice 5 local verification
 
-The final OAuth regression suite passed 234 out of 234 tests with zero failures and zero skipped tests.
+At `8a01f6e`, `npm test` and both coverage runs each completed 320/320 tests with zero failures or skips. These figures supersede the earlier 234-test OAuth baseline. The Step 5 log separately records 25/25 focused tests, including nine concurrency and rollback cases.
 
 | Coverage measurement | Result |
 | --- | ---: |
 | Service lines | 100% |
 | Service branches | 100% |
 | Service functions | 100% |
-| Overall lines | 99.62% |
-| Overall branches | 97.65% |
-| Overall functions | 96.38% |
+| Overall lines | 99.57% |
+| Overall branches | 97.52% |
+| Overall functions | 96.55% |
 
-**How I checked:** I independently ran the coverage command against the verified local test database. Both coverage gates passed with exit code 0. The Exercise 3 checker returned 18/18.
+**How I checked** · Local PostgreSQL listener and identity checks preceded the runs. Only studygroups_test was reset. Tests used fake provider clients. Both coverage gates passed. The local Docker image studygroups:8a01f6e built successfully. The isolated MCP protocol checker passed 12/12. Exercise 2 passed 32/32 and Exercise 3 passed 18/18, including its nested test run. Exercise 4 was not run for this candidate.
+
+The student reported 12/12, 14/14, 16/16, 15/15 and 18/18 manual checks for Steps 1–5 respectively. Step 5 included direct API authorization and response privacy. These totals describe the individual feature checklists.
+
+### Slice 5 final manual UI evidence
+
+The student reported **21/22** on the [final UI checklist](docs/UI.md#the-four-states-on-every-screen). Loading passed 6/6 with feedback estimated within approximately 100 ms. No exact timings or measurement method were supplied. Empty states passed 3/3, including a simulated empty roster. Error handling passed 6/6, including retry, draft preservation and manual fallback. Success passed 6/7 across password login/logout, group management, membership, roster updates, session scheduling/deletion and editable suggestions.
+
+The forwarded Codespaces login page did not display Google sign-in. Linking with an appropriate local test fixture remains unconfirmed. The earlier live OAuth observations do not verify this local flow.
 
 These results demonstrate the tested behavior, not the absence of every security vulnerability.
 
 ## 7. Known gaps, ranked by risk
 
-- Low risk — Incomplete UI state verification: All four states were
-  demonstrated on the live study groups screen, but equivalent states
-  have not been exhaustively verified on every screen. The exact
-  loading indicator appearance time was not measured. Further UI
-  verification is required before claiming complete checklist coverage.
+- Low risk — The four global UI items remain open. The student’s final checklist covers specific cases. Exhaustive coverage across applicable screens, including Google linking, remains unverified.
 
 If 100 students were to start using the application tomorrow, I would prioritize the following risks.
 
@@ -282,26 +296,27 @@ If 100 students were to start using the application tomorrow, I would prioritize
 | --- | --- | --- | --- |
 | 1 — High | In-memory authentication sessions and OAuth proofs | Restarts sign users out, pending authentication attempts are lost, memory usage can grow, and multiple instances cannot share authentication state | Use a shared persistent session store and atomic OAuth proof consumption |
 | 2 — High | Production capacity is untested | Concurrent students could exceed application, database or model-provider capacity | Run controlled load tests and introduce appropriate resource limits, monitoring and rate limiting |
-| 3 — Medium | AC-3 organizer-only membership roster is not implemented | Organizers cannot see the required list of registered members | Implement an owner-authorized roster endpoint and tests proving that non-owners cannot access it |
-| 4 — Medium | Render free-tier cold starts | Students may experience a long initial wait after inactivity | Use suitable hosting capacity and measure cold-start performance |
-| 5 — Medium | Operational recovery is incomplete | Deployment rollback is verified, but production database backup restoration has not been demonstrated | Document and test database recovery procedures |
-| 6 — Low | Membership state can become stale across browser tabs | A card may display an outdated Joined button after membership cancellation in another tab | Refresh membership state when the page regains focus |
+| 3 — Medium | Render free-tier cold starts | Students may experience a long initial wait after inactivity | Use suitable hosting capacity and measure cold-start performance |
+| 4 — Medium | Operational recovery is incomplete | Deployment rollback is verified, but production database backup restoration has not been demonstrated | Document and test database recovery procedures |
+| 5 — Low | Membership state can become stale across browser tabs | A card may display an outdated Joined button after membership cancellation in another tab | Refresh membership state when the page regains focus |
 
 **How I checked:** I observed authentication session loss after redeployment, reviewed the MemoryStore implementation and warning, inspected the outstanding acceptance criteria and reproduced the cross-tab membership display limitation during Exercise 3.
 
 No production load test with 100 students or database backup restoration drill has been performed.
 
-The Exercise 3 structural checker reports 18/18, but its substring matching can incorrectly treat AC-30 as evidence for AC-3. Therefore, the checker result does not mean every acceptance criterion is implemented.
+Exercise 3 uses substring matching and can count AC-30 for AC-3. The service, HTTP and browser tests now include standalone AC-3 titles for both roles.
+
+**Additional local limitations** · Independent tabs can create similar groups because duplicate submission protection applies per form. The last valid edit wins. Closure has no reopening, history viewer or notifications. The roster is a snapshot. Its count and the separately fetched free-place count may reflect different moments until a full reload. Names containing @ display as “Unnamed member”, including legitimate handles. Screen-reader behavior and live Google sign-out on this candidate remain unverified.
 
 The application is suitable for demonstrating the implemented coursework features. I would address the high-risk items before offering it to a large student population.
 
 ## 8. Model feature
 
-The application uses Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`) to suggest study session plans.
+The earlier deployment used Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`) to suggest study session plans.
 
 **Cost per model request**
 
-Source: [Google Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), checked on 14 December 2026.
+Historical example dated 14 December 2026, citing [Google Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing). **Pricing unverified.** The rates and free-tier terms have not been independently confirmed for this review. The runtime model depends on MODEL_NAME.
 
 Model: `gemini-3.5-flash-lite`, standard paid-tier pricing.
 
@@ -317,9 +332,9 @@ For an illustrative request with 200 input tokens and 300 billable output tokens
 - Total estimated cost per request: $0.00081.
 - Estimated cost for 1,000 equivalent requests: $0.81.
 
-Eligible free-tier requests are free within the provider's limits.
+The example assumes eligible requests within free-tier limits incur no charge.
 
-**How I checked:** Used Google's published pricing and calculated an illustrative request cost. Actual token consumption was not recorded by the application, so this is an estimate rather than a measured bill. The application does not currently enforce an explicit model output-token budget, and actual costs may vary.
+**How I checked:** The historical calculation uses the stated rates and example token counts. Actual token consumption was not recorded by the application, so this is an estimate rather than a measured bill. The application does not currently enforce an explicit model output-token budget, and actual costs may vary.
 
 **What data leaves the application:** The application sends the session title, optional owner-written notes and fixed planning instructions to Google's Gemini API, an external third-party provider.
 

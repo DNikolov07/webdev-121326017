@@ -1,4 +1,4 @@
-# <Study group · CoLearn>
+# CoLearn
 
 <!-- Exercise 2. Write the non-goals first. Every acceptance criterion must be checkable in under a minute.
      Keep these headings exactly as they are: the self-checks look for them by name.
@@ -9,9 +9,12 @@
 Study groups
 
 ## Goals
-- A student browses available study groups by course code, filters by study style or location, and joins a group.
-- A group creator sets up a study group with a maximum member limit, sets a topic or a schedule and tracks who has signed up.
-- Members create or vote on meeting times and the app automatically generates a calendar invite with a Zoom link or campus location.
+- Students browse active study groups, search by course code, join when a place is available and cancel their membership.
+- Organizers create, edit and close groups, set capacity and see who has registered.
+- Organizers schedule sessions with a time and place, optionally request an editable plan suggestion and remove sessions. Students can review upcoming sessions.
+
+## Deferred ideas
+Filtering by study style or location, a separate group topic field, member-proposed meeting times and voting, automatic calendar invitations and generated Zoom links are outside this release. Organizers enter the meeting place themselves.
 
 ## Non-goals
 - No payments: every event is free.
@@ -29,14 +32,14 @@ Study groups
 <!-- Which model, which modality, and what it does for a user.
      Name three things or the check fails: the input it receives, the output it produces,
      and what happens when the model is slow, rate-limited or wrong. -->
-- Model: Gemini 3.5 Flash Lite called from `src/services/suggest.js` and nowhere else.
-- Input: The title and the free-text notes the group owner types for a study session and nothing about any member.
+- The configured Gemini model comes from `MODEL_NAME`. Earlier live testing used Gemini 3.5 Flash Lite. The provider is called from `src/services/suggest.js` and nowhere else.
+- Input: The title and the free-text notes the group owner types for a study session plus fixed planning instructions. No membership fields are added. Keep personal information out of free text.
 - Output: A short plan of at most five bullet points for the session, shown in the session form for the owner to edit.
-- When it fails: No key, a timeout or a 429 all leave the plan field empty, with the note "Suggestion unavailable, write the plan yourself". If the answer is empty or longer than five points, it is discarded. Nothing is saved until the owner presses "Save session".
+- When it fails: Missing configuration, a timeout or a 429 leaves the plan field unchanged and displays "Suggestion unavailable, write the plan yourself". If the answer is empty or longer than five points, it is discarded. Nothing is saved until the owner presses "Schedule session".
 
 ## Auth
 <!-- Local sign-in plus at least one provider. Say how an account signing in both ways stays one account. -->
-- Local: e-mail and password, stored only as a bcrypt hash.
+- Students sign in with an email address and password. Only a bcrypt hash of the password is stored.
 - Optional Google sign-in uses the server authorization-code flow with state, nonce and PKCE S256. Only existing accounts can sign in. The first link requires a verified email, exactly one case-insensitive match and explicit confirmation with that account’s password. Later sign-ins use the verified Google subject. No new user is created or existing binding replaced.
 
 ## MCP tools
@@ -44,13 +47,14 @@ Study groups
      Each tool calls the same service functions the HTTP API calls, so the same rules apply.
      A description shorter than 20 characters is not a description. -->
 | Tool | What it does | Who may call it |
+| --- | --- | --- |
 | `my_upcoming_sessions` | Lists the upcoming study sessions, with time and place, of every group the token's owner belongs to | the token's owner |
-| `open_groups` | Lists open groups for a given course that a student can still join | the token's owner |
+| `open_groups` | Lists active groups for a course with their free places, including full groups | the token's owner |
 | `join_group` | Adds the token's owner to an open group, refusing a group they are already in | the token's owner |
 
 ## UI
 <!-- Stack, and the three or more screens. The graded checklist lives in docs/UI.md. -->
-Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my groups with their upcoming sessions, and one group with its members and a form to schedule a session (for the owner). Each screen handles loading, empty, error and success states. The checklist is in `docs/UI.md`.
+Express serves HTML, CSS and browser JavaScript for four pages. Sign in and Link Google handle authentication. The Study groups page lists active groups with search, membership and organizer controls. The Group details page shows upcoming sessions and gives organizers a private roster and scheduling controls. The MCP tool `my_upcoming_sessions` combines sessions across a member’s groups. See [the UI checklist](docs/UI.md) for verified states and outstanding checks.
 
 The Study groups page includes a keyboard-accessible “+ Create group” form independent of search and list updates. The organizer is included in Maximum participants. Success shows the saved group and an Open group link, even outside the current search.
 
@@ -64,11 +68,11 @@ One request, `POST /api/groups/2/join`, through every layer:
 3. `src/routes/groups.js` reads the request and holds no rule: it rejects an id that is not digits only with 404, then calls `joinGroup({ groups }, { userId: req.session.userId, groupId: Number(req.params.id) })`. The user always comes from the session, never from the request body. It turns the result into 201, a `JoinError` into 404 or 409 through `JOIN_STATUS`, and passes any other error to the 500 handler.
 4. `src/services/groups.js` (`joinGroup`) holds every rule and knows nothing about HTTP: a bad or out-of-range id, a missing or closed group → `not_found`; already a member → `already_member`; no free place → `full`. It decides all of this inside one transaction and returns `{ message: "You joined this group", group: { id, freePlaces } }`.
 5. `src/data/groups.js` (`inGroupTransaction`) is the only place SQL for groups is written: `BEGIN`, `SELECT … FOR UPDATE` on the group row so two joins for the last place take turns, the membership count and insert, then `COMMIT`, or `ROLLBACK` on error. The `PRIMARY KEY (group_id, user_id)` on `memberships` in `migrations/001_slice1.sql` rejects a double join even if the code had a bug (error 23505, reported as `already_member`).
-6. Back in the browser: `views/groups.html` is the page; `public/groups.js` renders each card (`card()`), and `join()` makes the REST call with `fetch('/api/groups/:id/join', { method: 'POST' })`. The state lives in the card's own elements: the button (Join, Joining…, Joined), the free-places line updated from `body.group.freePlaces`, and the message line (`role="status"` for success, `role="alert"` for a refusal). A 401 sends the browser to `/login`.
+6. Back in the browser: `views/groups.html` is the page; `public/groups.js` renders each card (`card()`), and `changeMembership()` makes the REST call with `fetch('/api/groups/:id/join', { method: 'POST' })`. The state lives in the card's own elements: the button (Join, Joining…, Joined), the free-places line updated from `body.group.freePlaces`, and the message line (`role="status"` for success, `role="alert"` for a refusal). A 401 sends the browser to `/login`.
 
-The MCP server will enter at step 4, not step 3: the planned `join_group` tool calls the same `joinGroup`, so it gets the same rules and the same messages without going through HTTP.
+The MCP server enters at step 4. Its `join_group` tool calls the same `joinGroup`, so it gets the same rules and the same messages without going through HTTP.
 
-Where this code does not match its own layering: the check on the group id is split in two. The route refuses anything that is not digits only, and the service refuses a number below 1 or above the Postgres integer range. I left it this way on purpose: how the id is written in the URL (`0x2`, `1e1`) is an HTTP concern, while which numbers can name a group is a rule the future MCP tool needs too.
+Where this code does not match its own layering: the check on the group id is split in two. The route refuses anything that is not digits only, and the service refuses a number below 1 or above the Postgres integer range. I left it this way on purpose: how the id is written in the URL (`0x2`, `1e1`) is an HTTP concern, while which numbers can name a group is a rule the MCP tool needs too.
 
 ### Creating groups (Slice 5 Step 2)
 
@@ -103,13 +107,15 @@ The service checks active status and ownership under the parent lock before fetc
 | Screen | Rendering strategy | Reason | What the user sees while waiting |
 | --- | --- | --- | --- |
 | Sign in (`/login`) | Server-rendered HTML with browser-side form submission | The server controls whether Google sign-in is available. JavaScript submits the password form without a full page reload. | The sign-in form remains visible while the request is processed. |
-| Study groups (`/groups`) | Server-rendered CoLearn account header with browser-rendered data | Searching and changing membership can update individual cards without reloading the entire page. | Loading study groups… and skeleton cards. |
-| Group details (`/groups/:id`) | Server-rendered CoLearn account header with browser-rendered data | Scheduling, deleting sessions and suggesting plans can update the page without a full reload. | Loading group… while the group data is fetched. |
+| Study groups (`/groups`) | Server-rendered CoLearn account header with browser-rendered data | Search, join, leave, create, edit and close update the page without a full reload. | Loading study groups… and skeleton cards. |
+| Group details (`/groups/:id`) | Server-rendered CoLearn account header with browser-rendered data | The organizer roster loads independently of upcoming sessions and the scheduling form. | Loading group… followed by Loading members… for organizers. |
 | Google account linking (`/auth/google/link`) | Server-rendered HTML | The server inserts a session-specific CSRF token before delivering the password confirmation form. | The browser waits for the server response during normal form navigation. |
 
 Slice 5 Step 1 adds a shared header to both protected pages. The server renders the escaped session display name and a Sign out form before any group data loads. The header stays outside the changing main content. Personalized HTML uses `Cache-Control: no-store`. Both login methods generate one random CSRF token per authenticated session for `POST /logout`. Successful sign-out destroys that session, expires `sid` and redirects to `/login` with 303.
 
-### Request waterfall (Exercise 4)
+### Historical request waterfall (Exercise 4)
+
+These observations predate the Slice 5 controls and describe the earlier deployment.
 
 On 14 December 2026, the live study groups page was measured using browser DevTools with caching disabled and no network throttling.
 
@@ -136,7 +142,7 @@ These are individual browser measurements, not guaranteed response times or a lo
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example
-     test('AC-3 a booking that overlaps another is refused with 409', ...).
+     test('AC-3 organizer sees registered members', ...).
      Say who acts, what they see, and what must be true in the database. -->
 - [AC-1] A signed-in member who opens `/groups` and filters by a course code sees only active study groups for that course.
 - [AC-2] A member who signs up for a study group with no free places sees the message "Group Full" and no new row appears in the `memberships` table.
@@ -315,10 +321,23 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-71 | `test/services/groupMembers.test.js`, `test/http/groupMembers.test.js`, `test/browser/group.test.js` |
 | AC-72 | `test/http/groupMembers.test.js` observes PostgreSQL blocking and rollback for join and leave. |
 | AC-73 | `test/http/groupMembers.test.js`, `test/services/groupMembers.test.js`, `test/browser/group.test.js` |
-| AC-74 | `test/browser/group.test.js` exercises states and delayed responses in a VM. Student keyboard and responsive browser checks remain pending. |
+| AC-74 | `test/browser/group.test.js` exercises states and delayed responses in a VM. The student reported 18/18 AC-3 manual checks passed. Screen-reader behavior remains unverified. |
 | AC-75 | `test/http/groupMembers.test.js`, `test/browser/group.test.js` and existing regressions in `test/mcp/tools.test.js` and `test/mcp/sessions.test.js` |
 
 ## Spec vs result
+
+### Slice 5 local release candidate · 8a01f6e
+
+Steps 1–5 added the CoLearn account header and sign-out, creation with organizer registration, editing, closure and the organizer-only roster. Original AC-3 is implemented through AC-69–75. Service, HTTP and browser tests name AC-3 separately for both roles. A regression test caught a delayed response restoring names after scheduling detected closure. The page now clears names and discards stale responses.
+
+The student reported manual checklist passes of 12/12, 14/14, 16/16, 15/15 and 18/18 respectively. The last includes direct API authorization and response privacy. [Readiness](READINESS.md#6-security-basics-checked) separates local results from historical deployment evidence.
+
+The student confirmed **21/22** on the separate [final local UI checklist](docs/UI.md#the-four-states-on-every-screen). Loading passed 6/6 with feedback reported within approximately 100 ms, empty states 3/3 including a simulated empty roster, error handling 6/6 and success 6/7. No exact timing or measurement method was reported. Google sign-in was absent from the forwarded Codespaces login page, leaving Google linking with an appropriate local test fixture unconfirmed. The four global UI items remain open pending exhaustive evidence across applicable screens.
+
+### Earlier slice records
+
+Counts, outstanding work and first-person observations below describe each milestone at the time. The later search and cancellation work resolved AC-6 and AC-7.
+
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
 - Passed: AC-10, AC-11, AC-12 and AC-13. I checked each by hand (browser, curl, psql), and 15 tests cover them.
 - Reinterpreted: the plan put the pages in `public/`, but the agent moved them to `views/`, because anything in `public/` is served without sign-in and `/groups.html` would have bypassed AC-10. The free-places calculation also moved from the data layer to the service, where business rules belong.

@@ -1,13 +1,23 @@
-# UI checklist
+# CoLearn UI checklist
 
 <!-- Exercise 4 hands this in. Tick an item only when you have checked it, and replace
      the "how I checked" line with what you actually did. An unticked box is not a
      failure: it is a gap you then write into READINESS.md. A ticked box you cannot
      demonstrate at the defence is worse than an unticked one. -->
 
-"Modern" is not a style. It is a short list of things a user notices when they are
-missing: the screen tells you what is happening, you can get through it with a keyboard,
-the text is readable, and nothing jumps around while it loads.
+## Evidence by revision
+
+The student reported the following manual checklist results for Slice 5 through `8a01f6e`. These counts are recorded in [the agent log](../AGENT_LOG.md).
+
+| Step | Scope | Passed |
+| --- | --- | ---: |
+| 1 | CoLearn branding, account header and sign-out | 12/12 |
+| 2 | Group creation and organizer membership | 14/14 |
+| 3 | Organizer editing | 16/16 |
+| 4 | Group closure | 15/15 |
+| 5 | AC-3 roster, including direct API authorization and response privacy | 18/18 |
+
+The checked boxes and first-person observations below record earlier Exercise 4 evidence. The step totals do not establish coverage of every state on every page. Screen-reader behavior remains unverified.
 
 ## Layout and typography
 
@@ -20,7 +30,18 @@ the text is readable, and nothing jumps around while it loads.
 
 ## The four states, on every screen
 
-A screen that only handles "it worked" is a screen that lies to the user on the day it matters.
+The student confirmed **21/22** final local checks for Slice 5 Step 6.
+
+| State | Passed | Student-reported evidence |
+| --- | ---: | --- |
+| Loading | 6/6 | Slow password login, search, group details, roster refresh, group management and scheduling showed feedback within approximately 100 ms. This is an estimate. No exact timings or measurement method were supplied. |
+| Empty | 3/3 | Search for XX999, a group without sessions and a simulated empty roster displayed their empty states. |
+| Error | 6/6 | Incorrect password, offline search and retry, failed details load and retry, management draft preservation while offline, roster failure and recovery, and a failed suggestion with manual fallback. |
+| Success | 6/7 | Password login and logout, creation/editing/closure, joining and leaving, roster updates, session scheduling and deletion, and editable suggestions. |
+
+Google sign-in was absent from the forwarded Codespaces login page. Google linking with an appropriate local test fixture remains unconfirmed. This was the only unconfirmed item in the 22-case checklist.
+
+The global boxes below require evidence across every applicable screen. They remain open because the reported cases do not establish exhaustive coverage. The empty roster was simulated, and the report does not establish next-step guidance for every empty state. The notes under the boxes describe earlier Exercise 4 checks.
 
 - [ ] **Loading.** Something tells the user the app is working, within about 100 ms.
   - how I checked: Enabled network throttling and searched for CS201. Loading text and skeleton cards appeared while the request was pending. The exact indicator appearance time and every screen's loading state were not measured.
@@ -30,8 +51,6 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
   - how I checked: Enabled Offline mode and submitted a course search. The page displayed a readable connection error and a Try again button. Restoring the connection allowed the request to succeed. Login and model failure messages were also checked, but not every possible screen error.
 - [ ] **Success.** The user can see that what they did took effect, without reloading the page to find out.
   - how I checked: Searched for CS201 and observed the matching study group. Membership changes and session scheduling also updated the interface. Success states were not exhaustively verified on every screen.
-
-All four states were demonstrated together on the live study groups screen. The remaining limitation is complete state verification across every screen.
 
 ## Keyboard and accessibility
 
@@ -62,7 +81,9 @@ All four states were demonstrated together on the live study groups screen. The 
 - [x] **Dark mode, or a written decision not to have one.**
   - what I decided and why: No dark mode for this release. I prioritized a consistent light theme, readable contrast and reliable interaction states rather than maintaining two separate themes.
 
-## Evidence
+## Historical Exercise 4 screenshots
+
+These images predate Slice 5. They document the recorded UI, deployment and CI runs at the time.
 
 <!-- Screenshots of at least the four states of one screen, and of the model feature
      thinking and failing. A link to them is enough; they do not have to be in the repo. -->
@@ -93,7 +114,7 @@ All four states were demonstrated together on the live study groups screen. The 
 
 ![Request waterfall](ui/waterfall.png)
 
-The measured page load finished in 353 ms, with 6.4 kB transferred. This was an individual measurement with caching disabled and no network throttling.
+The earlier load event occurred at 300 ms. All requests finished at 353 ms, with 6.4 kB transferred. This was an individual measurement with caching disabled and no network throttling.
 
 ### Model feature
 

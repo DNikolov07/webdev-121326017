@@ -5,7 +5,7 @@ Read this file at the start of every session. Keep it short and correct; update 
 ## Project
 <!-- One or two sentences: what the app does and for whom. Link SPEC.md. -->
 See `SPEC.md` for goals, non-goals and acceptance criteria.
-CoLearn is a web app where students create or join study groups for a course and schedule study sessions with a time and a place. Group owners plan the sessions, and members see the upcoming sessions of every group they belong to.
+CoLearn is a web app where students create or join study groups for a course and schedule study sessions with a time and a place. Organizers edit and close groups, view registered members and manage sessions. Members see upcoming sessions per group on the web and across groups with MCP.
 
 ## Commands
 <!-- How to install, run, test. Keep these exact and working. -->
@@ -20,7 +20,7 @@ CoLearn is a web app where students create or join study groups for a course and
 - Check provisioning with doubles only using `node --test test/services/provision.test.js`.
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Public `GET /health` returns 200 when PostgreSQL responds and 503 on failure. Check HTTP behavior with doubles using `node --test test/http/health.test.js`.
-- Build with `docker build -t studygroups:step45 .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
+- Build with `docker build -t studygroups:$(git rev-parse --short HEAD) .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
 - Both login methods establish the session display name and a per-session CSRF token for POST /logout. Protected pages use the shared server-rendered header.
 - Optional Google login requires migration 004 and the three GOOGLE_* settings in `.env.example`. Existing accounts confirm their password before first linking. Use one process for the coursework MemoryStore and pending proofs. Focused doubles: `node --test test/http/google*.test.js test/services/google.test.js`.
 - Group creation uses POST /api/groups with a separate per-session CSRF token. New capacity is 1–100 including the organizer. Insert the group and organizer membership in one transaction.
@@ -28,8 +28,9 @@ CoLearn is a web app where students create or join study groups for a course and
 - POST /api/groups/:id/close requires closeGroupCsrf and the active organizer. Change only status. Serialize close, join, leave, edit, scheduling and session deletion on the parent group row. Re-read the session after locking for deletion. Keep model calls outside transactions.
 - GET /api/groups/:id/members returns display names only. Check active status and organizer identity under the parent lock before reading memberships on the same client. Keep rosters out of summaries and MCP.
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
+- `node checks/ex3.mjs` runs the destructive test suite again. Use the same verified local database exports. `node checks/ex4.mjs` contacts the live site from course.json by default. Reserve it for approved live checks. `node checks/project.mjs` invokes both.
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)
-- MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)
+- MCP server: `npm run --silent mcp` (reads `.env`; `open_groups`, `join_group` and `my_upcoming_sessions` need `DATABASE_URL` and `MCP_TOKEN`)
 - MCP token: `npm run token -- <email>` (prints a token once for an existing user; only its hash is stored; `npm run seed` deletes all tokens)
 
 ## Conventions

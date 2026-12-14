@@ -11,6 +11,17 @@ function toUser(row) {
 
 function createUsers(pool) {
   return {
+    async insertPasswordUser({ displayName, email, passwordHash }) {
+      try {
+        const { rows } = await pool.query(
+          'INSERT INTO users (display_name, email, password_hash) VALUES ($1,$2,$3) RETURNING id, display_name',
+          [displayName, email, passwordHash]);
+        return { id: rows[0].id, displayName: rows[0].display_name };
+      } catch (error) {
+        if (error.code === '23505' && ['users_email_key', 'users_email_lower_uidx'].includes(error.constraint)) return null;
+        throw error;
+      }
+    },
     async bySubject(sub) {
       const { rows } = await pool.query(
         'SELECT id, display_name FROM users WHERE google_sub = $1', [sub]);

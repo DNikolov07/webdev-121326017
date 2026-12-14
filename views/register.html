@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="registration-csrf" content="{{registrationCsrf}}">
+  <title>Create account · CoLearn</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page page--narrow">
+    <p class="brand">CoLearn</p>
+    <h1>Create account</h1>
+    <noscript>Enable JavaScript to create an account.</noscript>
+    <form class="card stack" id="register" method="post" action="/api/register" novalidate>
+      <div class="field">
+        <label for="displayName">Display name</label>
+        <input id="displayName" name="displayName" required autocomplete="name" aria-describedby="name-help">
+        <small id="name-help">Use 1–80 characters without @. Group organizers can see your name.</small>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required autocomplete="username" aria-describedby="email-help">
+        <small id="email-help">Use your own address. CoLearn does not verify your email.</small>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="new-password" aria-describedby="password-help">
+        <small id="password-help">Use at least 15 characters and at most 72 UTF-8 bytes. Some characters use several bytes. Include a non-space character.</small>
+      </div>
+      <div class="field">
+        <label for="passwordConfirmation">Confirm password</label>
+        <input type="password" id="passwordConfirmation" name="passwordConfirmation" required autocomplete="new-password">
+      </div>
+      <button id="submit" class="button" type="submit">Create account</button>
+    </form>
+    <p id="status" role="status"></p>
+    <p id="error" role="alert" tabindex="-1"></p>
+    <a id="reload" href="/register" hidden>Reload registration page</a>
+    <a id="continue" href="/groups" hidden>Continue to study groups</a>
+    <p id="signin">Already have an account? <a href="/login">Sign in</a></p>
+  </main>
+  <script src="/register.js"></script>
+</body>
+</html>

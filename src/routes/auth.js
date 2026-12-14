@@ -33,7 +33,8 @@ function createAuthRouter({ users, compare, google }) {
 
   router.get('/login', (req, res) => {
     if (req.session?.userId) return res.redirect(302, '/groups');
-    return res.set('Cache-Control', 'no-store').send(page);
+    return res.set('Cache-Control', 'no-store').send(page.replace('<!-- pending -->', req.session.oauth
+      ? '<p>Finish signing in with Google or wait up to ten minutes before creating an account.</p>' : ''));
   });
 
   router.post('/api/login', express.json(), async (req, res, next) => {

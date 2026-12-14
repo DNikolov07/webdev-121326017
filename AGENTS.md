@@ -21,7 +21,9 @@ CoLearn is a web app where students create or join study groups for a course and
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Public `GET /health` returns 200 when PostgreSQL responds and 503 on failure. Check HTTP behavior with doubles using `node --test test/http/health.test.js`.
 - Build with `docker build -t studygroups:$(git rev-parse --short HEAD) .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
-- Both login methods establish the session display name and a per-session CSRF token for POST /logout. Protected pages use the shared server-rendered header.
+- Password registration requires migration 005. Stop for private review on incompatible email data. Never merge accounts. GET /register issues an anonymous token for POST /api/register. Registration emails are unverified and never authorize linking. New passwords require 15+ code points and at most 72 UTF-8 bytes. Legacy bcrypt comparisons still ignore bytes after 72.
+- Registration limits are per instance and shared network, reset on restart. Before deployment verify one trusted proxy replaces forwarding headers and direct access is blocked. See SPEC.md for limits and contracts.
+- Registration and both login methods establish the session display name and a per-session CSRF token for POST /logout. Protected pages use the shared server-rendered header.
 - Optional Google login requires migration 004 and the three GOOGLE_* settings in `.env.example`. Existing accounts confirm their password before first linking. Use one process for the coursework MemoryStore and pending proofs. Focused doubles: `node --test test/http/google*.test.js test/services/google.test.js`.
 - Group creation uses POST /api/groups with a separate per-session CSRF token. New capacity is 1–100 including the organizer. Insert the group and organizer membership in one transaction.
 - PUT /api/groups/:id uses a dedicated edit CSRF token. Authorize the active group organizer and count members inside the same row lock as joins and leaves. Creation and editing share validation.

@@ -9,6 +9,7 @@ const bcrypt = require('bcrypt');
 const { createUsers } = require('./data/users');
 const { createGroups } = require('./data/groups');
 const { createGoogleRouter } = require('./routes/google');
+const { createRegistrationRouter } = require('./routes/registration');
 const { createAuthRouter } = require('./routes/auth');
 const { createGroupsRouter } = require('./routes/groups');
 const { createSessions } = require('./data/sessions');
@@ -16,7 +17,7 @@ const { createSessionsRouter } = require('./routes/sessions');
 
 // suggestClient is the model client for suggested plans. It is passed in, never read from the environment here,
 // so tests build an app without one and can never call the model.
-function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClient = null, google = null, production = false, now = Date.now }) {
+function createApp({ pool, sessionSecret, compare = bcrypt.compare, hash = bcrypt.hash, suggestClient = null, google = null, production = false, now = Date.now }) {
   if (!sessionSecret?.trim()) throw new Error('SESSION_SECRET is not set.');
 
   const app = express();
@@ -32,7 +33,7 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClien
     name: 'sid',
     secret: sessionSecret,
     resave: false,
-    saveUninitialized: false, // only OAuth initiation or successful login creates a cookie
+    saveUninitialized: false, // registration and OAuth also establish anonymous sessions
     cookie: { httpOnly: true, sameSite: 'lax', secure: production ? true : 'auto', maxAge: 1000 * 60 * 60 * 8 },
   }));
 
@@ -41,6 +42,7 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClien
   app.get('/', (req, res) => res.redirect(302, '/groups'));
   const users = createUsers(pool);
   app.use(createAuthRouter({ users, compare, google }));
+  app.use(createRegistrationRouter({ users, hash, now, production }));
   if (google) app.use('/auth/google', createGoogleRouter({ users, compare, google, now }));
   const groups = createGroups(pool);
   app.use(createGroupsRouter({ groups }));

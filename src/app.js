@@ -1,4 +1,7 @@
 // Builds the Express app. Everything it needs is passed in, so tests can build one against a test database.
+const { reportFailure } = require('./diagnostics');
+const { createHealthCheck } = require('./data/health');
+const { healthHandler } = require('./routes/health');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
@@ -18,6 +21,8 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClien
   const app = express();
   app.set('trust proxy', 1); // codespaces and Render sit behind a proxy that terminates https
 
+  app.get('/health', healthHandler(createHealthCheck(pool)));
+
   app.use(session({
     name: 'sid',
     secret: sessionSecret,
@@ -34,12 +39,16 @@ function createApp({ pool, sessionSecret, compare = bcrypt.compare, suggestClien
   app.use(createGroupsRouter({ groups }));
   app.use(createSessionsRouter({ groups, sessions: createSessions(pool), suggestClient }));
 
-  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+  app.use((req, res) => res.status(404).json({ error: 'Not found.' }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    console.error(err.message);
-    const status = err.status && err.status < 500 ? err.status : 500;
+    const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) {
+      // Express route templates are fixed by the app. Never log the incoming URL.
+      reportFailure(`HTTP 500 ${req.method} ${req.route?.path || 'middleware'}`, err);
+    }
+    if (res.headersSent) return res.destroy();
     const message = status === 500 ? 'Something went wrong on our side. Please try again.' : 'That request could not be read.';
     res.status(status).json({ error: message });
   });

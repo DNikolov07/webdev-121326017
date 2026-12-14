@@ -12,13 +12,18 @@ const required = {
 // factory in the startup path, replacing only external effects.
 function probeStartup() {
   let connectionString, sessionSecret, model;
-  require('pg').Pool = class {
-    constructor(options) { connectionString = options.connectionString; }
+  const { EventEmitter } = require('node:events');
+  require('pg').Pool = class extends EventEmitter {
+    constructor(options) {
+      super();
+      connectionString = options.connectionString;
+    }
   };
   global.fetch = () => { throw new Error('Unexpected model request'); };
   const app = require('./src/app');
   const createApp = app.createApp;
   app.createApp = (options) => {
+    require('node:assert/strict').equal(options.pool.listenerCount('error'), 1);
     sessionSecret = options.sessionSecret;
     model = options.suggestClient === null ? 'disabled' : typeof options.suggestClient?.generate;
     return createApp(options);

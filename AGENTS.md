@@ -19,6 +19,8 @@ Study Groups is a web app where students create or join study groups for a cours
 - If hidden prompts are unreliable, use `npm run provision:production -- --password-file` with a temporary, owner-only regular file `.env.provision` (mode 600). Use one literal unquoted assignment per line for `ANA_PASSWORD`, `BORIS_PASSWORD` and `CARLA_PASSWORD`. Never source, stage or copy the file into a build. Remove it immediately after use, including failed attempts. Preserve the exclusion in any Dockerfile-specific ignore file.
 - Check provisioning with doubles only using `node --test test/services/provision.test.js`.
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
+- Public `GET /health` returns 200 when PostgreSQL responds and 503 on failure. Check HTTP behavior with doubles using `node --test test/http/health.test.js`.
+- Build with `docker build -t studygroups:step45 .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)

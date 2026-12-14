@@ -1,10 +1,13 @@
 // Entry point: npm start
+const { reportFailure } = require('./diagnostics');
 const { createPool } = require('./db');
 const { createApp } = require('./app');
 const { createModelClient } = require('./services/suggest');
 
 const port = Number(process.env.PORT) || 3000;
-const pool = createPool();
+// Bound connection attempts and queue waits in the HTTP server only.
+const pool = createPool(process.env.DATABASE_URL, 3000);
+pool.on('error', error => reportFailure('Idle database connection failed', error));
 // null when the key or the model name is not set: the app then runs with the fallback for every suggestion.
 const app = createApp({ pool, sessionSecret: process.env.SESSION_SECRET, suggestClient: createModelClient(process.env) });
 

@@ -1,6 +1,27 @@
+# Only runtime code and locked package metadata belong in the context.
+**
+!package.json
+!package-lock.json
+!src/
+!src/**/*.js
+!public/
+!public/*.js
+!public/*.css
+!views/
+!views/*.html
+
 # Keep local credentials and Git history out of the build context.
 .git
+**/.git
+**/node_modules
 **/.env
 **/.env.*
-!**/.env.example
 **/*.env.provision*
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.sql*
+**/*.dump*
+**/*.backup*
+**/coverage
+**/*.test.js

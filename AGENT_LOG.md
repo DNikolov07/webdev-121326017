@@ -287,3 +287,24 @@ Slice 4b:
 - The agent also changed `public/styles.css`. Textareas share input styling and resize vertically. The outlined secondary button and wrapping suggestion row leave room for muted status text without shifting the form.
 - Kept the CSS changes after review because they support the editable plan field, secondary action and suggestion status message.
 - No new dependencies, migrations, MCP tools, CI changes or coverage threshold changes were introduced. The actual .env was not modified. Spec vs result remained reserved for me.
+
+Exercise 4, Steps 4–5
+- Added public database health checks, a readable 404 for all unmatched routes and sanitized diagnostics. Kept existing parser responses and authentication rules.
+- Built studygroups:step45 using locked production packages. Isolated smoke test verified UID 1000, port 3000, 503 after 3065 ms, socket cleanup and /login availability during a simulated database outage.
+- Five focused tests passed with 100% line, branch and function coverage for the health service. No live database, private environment files, destructive tests or full coverage run. Existing session MemoryStore warning remains.
+
+Exercise 4 startup regression
+- Supervisor reported 214/224 passing. The startup pool double lacked .on(), causing all ten failures when the server registered its idle error listener.
+- The double now extends EventEmitter. The probe verifies exactly one error listener before app creation. Production code and existing assertions are unchanged.
+- All 14 startup tests passed outside the sandbox after spawnSync returned EPERM inside it. No full suite rerun.
+- Outstanding production limitation: express-session MemoryStore can leak memory and cannot share sessions across processes.
+
+Exercise 4, Steps 4–5 — independent supervisor verification
+- The Docker image built successfully and ran as the non-root user `node`. Image checks confirmed that private environment files, Git history, the seed script and tests were excluded.
+- The container connected to Neon. `GET /health` returned HTTP 200 with `{"status":"ok","db":"ok"}`. The browser displayed the existing Neon verification session.
+- An unknown page returned HTTP 404 and malformed JSON returned HTTP 400. Both responses included readable messages.
+- In a separate container with the database unavailable, `GET /health` returned HTTP 503 with `{"status":"error","db":"down"}` while `/login` returned HTTP 200. The terminal logged `Database health check failed ECONNREFUSED`.
+- The local PostgreSQL identity preflight passed. After the startup test double was corrected, both coverage runs passed 224/224 tests and both coverage gates passed.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage reached 99.47% for lines, 97.41% for branches and 96.52% for functions.
+- The Exercise 3 checker passed 18/18 checks.
+- A supervisor screenshot exposed credentials. Confirmation of credential rotation is pending. The MemoryStore production limitation remains open.

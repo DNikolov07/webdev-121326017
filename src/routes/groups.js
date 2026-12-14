@@ -2,7 +2,7 @@
 const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
-const { listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError } = require('../services/groups');
+const { createGroup, CreateGroupError, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError } = require('../services/groups');
 
 // How each refusal from the service is told over HTTP.
 const JOIN_STATUS = { not_found: 404, already_member: 409, full: 409 };
@@ -12,6 +12,24 @@ function createGroupsRouter({ groups }) {
   const router = express.Router();
 
   router.get('/groups', requirePageAuth, renderPage('groups.html'));
+
+  function requireCreationForm(req, res, next) {
+    if (!req.session.createGroupCsrf || req.get('X-CSRF-Token') !== req.session.createGroupCsrf) {
+      return res.status(403).json({ error: 'Reload the page before creating a group.' });
+    }
+    if (!req.is('application/json')) return res.status(415).json({ error: 'Send the group as JSON.' });
+    next();
+  }
+
+  router.post('/api/groups', requireApiAuth, requireCreationForm, express.json({ limit: '8kb' }), async (req, res, next) => {
+    try {
+      const result = await createGroup({ groups }, req.session.userId, req.body);
+      res.location('/api/groups/' + result.group.id).status(201).json(result);
+    } catch (err) {
+      if (err instanceof CreateGroupError) return res.status(400).json({ error: err.message, field: err.field });
+      next(err);
+    }
+  });
 
   router.get('/api/groups', requireApiAuth, async (req, res, next) => {
     try {

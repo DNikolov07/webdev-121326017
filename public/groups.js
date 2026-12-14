@@ -223,6 +223,118 @@
     }
   }
 
+  function setupCreation() {
+    const byId = id => document.getElementById('create-' + id);
+    const form = byId('form');
+    const toggle = byId('toggle');
+    const panel = byId('panel');
+    const cancel = byId('cancel');
+    const submit = byId('submit');
+    const error = byId('error');
+    const progress = byId('progress');
+    const success = byId('success');
+    const link = byId('link');
+    const fields = { name: byId('name'), courseCode: byId('course'), maxMembers: byId('capacity') };
+    const hints = { name: '', courseCode: 'course-hint', maxMembers: 'capacity-hint' };
+    let busy = false;
+
+    function clearError() {
+      error.hidden = true;
+      error.textContent = '';
+      for (const [key, input] of Object.entries(fields)) {
+        input.removeAttribute('aria-invalid');
+        if (hints[key]) input.setAttribute('aria-describedby', hints[key]);
+        else input.removeAttribute('aria-describedby');
+      }
+    }
+
+    function showProblem(message, field) {
+      error.textContent = message;
+      error.hidden = false;
+      if (Object.hasOwn(fields, field)) {
+        const input = fields[field];
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', (hints[field] + ' create-error').trim());
+        input.focus();
+      }
+    }
+
+    function setOpen(open) {
+      if (busy) return;
+      clearError();
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      if (open) fields.name.focus();
+      else for (const input of Object.values(fields)) input.value = '';
+    }
+
+    function close() {
+      setOpen(false);
+      toggle.focus();
+    }
+
+    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+    cancel.addEventListener('click', close);
+
+    function setBusy(value) {
+      busy = value;
+      form.setAttribute('aria-busy', String(value));
+      for (const control of [toggle, submit, cancel, ...Object.values(fields)]) control.disabled = value;
+      progress.textContent = value ? 'Creating group…' : '';
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy) return;
+      clearError();
+      const name = fields.name.value.trim();
+      const courseCode = fields.courseCode.value.trim();
+      const maxMembers = Number(fields.maxMembers.value);
+      if (!name || name.length > 120 || /[\p{Cc}\p{Cs}\u2028\u2029]/u.test(name)) {
+        return showProblem('Enter a single-line group title of 1 to 120 characters.', 'name');
+      }
+      if (!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(courseCode)) {
+        return showProblem('Use 1 to 20 letters or digits, starting with a letter (for example CS201).', 'courseCode');
+      }
+      if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 100) {
+        return showProblem('Enter a whole number from 1 to 100.', 'maxMembers');
+      }
+
+      setBusy(true);
+      success.textContent = '';
+      link.hidden = true;
+      let res, body;
+      try {
+        res = await fetch('/api/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': byId('csrf').value },
+          body: JSON.stringify({ name, courseCode, maxMembers }),
+        });
+        body = await res.json().catch(() => null);
+      } catch {
+        // The server might already have committed. Never replay a creation request.
+        res = null;
+      } finally {
+        setBusy(false);
+      }
+      if (res?.status === 401) return window.location.assign('/login');
+      if (res?.status === 403) return showProblem('Reload the page before creating a group.');
+      if (res?.status === 400 && body?.error) return showProblem(body.error, body.field);
+      const group = body?.group;
+      if (res?.status !== 201 || !Number.isInteger(group?.id)) {
+        return showProblem('Could not confirm creation. Check the list before trying again.');
+      }
+
+      setOpen(false);
+      success.textContent = `Study group created: ${group.name} · ${group.courseCode} · ${freePlacesText(group.freePlaces)}. `;
+      link.href = '/groups/' + group.id;
+      link.hidden = false;
+      link.focus();
+      load(true);
+    });
+  }
+
+  setupCreation();
   search.addEventListener('submit', (event) => {
     event.preventDefault();
     submittedCourse = courseInput.value;

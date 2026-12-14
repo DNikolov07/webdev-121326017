@@ -184,3 +184,18 @@ a.brand:hover { text-decoration: underline; }
   .account-bar .brand { flex-basis: 100%; }
   .account-name { flex: 1 1 8rem; }
 }
+
+.groups-heading, .create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.groups-heading { justify-content: space-between; margin-bottom: var(--space-2); }
+.groups-heading h1 { margin: 0; }
+#create-panel { max-width: 36rem; margin-bottom: var(--space-3); }
+#create-panel [aria-invalid="true"] { border-color: var(--color-error); }
+#create-progress:empty { margin: 0; }
+.create-result, .group-card h2, #group-name { overflow-wrap: anywhere; }
+.create-result a { display: inline-block; margin-bottom: var(--space-3); }
+.create-result a[hidden] { display: none; }

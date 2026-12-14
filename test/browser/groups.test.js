@@ -17,10 +17,11 @@ function element(tag) {
     tag, children: [], events: {}, dataset: {}, classList: { add() {}, remove() {} },
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
+    getAttribute(key) { return this[key]; },
     setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; },
     addEventListener(type, fn) { this.events[type] = fn; },
-    focus() {},
+    focus() { this.focused = true; },
   };
 }
 
@@ -37,10 +38,10 @@ async function screen(first = full) {
       await settle();
     },
     async search(value) {
-      const input = Object.values(elements).find(el => el.tag === 'input');
+      const input = elements['course-code'];
       assert.ok(input, 'missing course input');
       input.value = value;
-      await page.fire(Object.values(elements).find(el => el.tag === 'form'), 'submit');
+      await page.fire(elements['groups-search'], 'submit');
     },
     button(label) {
       return page.list.children.flatMap(card => card.children)
@@ -51,6 +52,7 @@ async function screen(first = full) {
   const confirm = () => { page.confirmations++; return page.allow; };
   const location = { assign(url) { page.redirect = url; } };
   const fetch = async (url, options = {}) => {
+    page.lastOptions = options;
     page.requests.push([String(url), options.method || 'GET']);
     return page.answers.shift();
   };
@@ -148,5 +150,72 @@ test('AC-7 leaving disables repeat clicks, recovers from server failure and redi
   await settle();
   assert.equal(page.button('Leave group').disabled, false);
   await page.fire(page.button('Leave group'));
+  assert.equal(page.redirect, '/login');
+});
+
+async function openForm(page) {
+  const e = page.elements;
+  await page.fire(e['create-toggle']);
+  assert.equal(e['create-name'].focused, true);
+  e['create-name'].value = '<Team>';
+  e['create-course'].value = 'cs201';
+  e['create-capacity'].value = '5';
+  e['create-csrf'].value = 'token';
+  return e;
+}
+
+test('AC-42 AC-44 creation opens in an empty list, rejects invalid capacities and cancels without writes', async () => {
+  const page = await screen(empty);
+  const e = await openForm(page);
+  for (const value of ['0', '101', '1.5', '']) {
+    e['create-capacity'].value = value;
+    await page.fire(e['create-form'], 'submit');
+    assert.equal(e['create-error'].textContent, 'Enter a whole number from 1 to 100.');
+    assert.equal(e['create-capacity']['aria-invalid'], 'true');
+  }
+  await page.fire(e['create-cancel']);
+  assert.equal(e['create-panel'].hidden, true);
+  assert.equal(e['create-toggle'].focused, true);
+  assert.equal(page.requests.length, 1);
+});
+
+test('AC-47 AC-48 double submit sends one POST and safe confirmation survives a failed filtered refresh', async () => {
+  const page = await screen();
+  page.answers.push(reply(empty));
+  await page.search('MA102');
+  const e = await openForm(page);
+  let finish;
+  page.answers.push(new Promise(resolve => { finish = resolve; }), reply({}, 500));
+  await page.fire(e['create-form'], 'submit');
+  await page.fire(e['create-form'], 'submit');
+  assert.equal(e['create-submit'].disabled, true);
+  assert.equal(page.requests.filter(r => r[1] === 'POST').length, 1);
+  assert.equal(page.lastOptions.headers['X-CSRF-Token'], 'token');
+  assert.deepEqual(JSON.parse(page.lastOptions.body), { name: '<Team>', courseCode: 'cs201', maxMembers: 5 });
+  finish(reply({ group: { id: 9, name: '<Team>', courseCode: 'CS201', freePlaces: 4 } }, 201));
+  await settle();
+  assert.equal(page.requests.at(-1)[0], '/api/groups?courseCode=MA102');
+  assert.equal(e['groups-error'].hidden, false);
+  assert.match(e['create-success'].textContent, /<Team>.*CS201.*4 free places/);
+  assert.equal(e['create-link'].href, '/groups/9');
+  assert.equal(e['create-link'].hidden, false);
+  assert.equal(e['create-link'].focused, true);
+});
+
+test('AC-44 AC-47 no automatic network retry, draft retained, token errors explained and 401 redirects', async () => {
+  const page = await screen();
+  const e = await openForm(page);
+  page.answers.push(undefined, reply({ error: 'Bad title', field: 'name' }, 400), reply({}, 403), reply({}, 401));
+  await page.fire(e['create-form'], 'submit');
+  assert.match(e['create-error'].textContent, /check the list/i);
+  assert.equal(e['create-submit'].disabled, false);
+  assert.equal(e['create-name'].value, '<Team>');
+  assert.equal(page.requests.length, 2);
+  await page.fire(e['create-form'], 'submit');
+  assert.equal(e['create-error'].textContent, 'Bad title');
+  assert.equal(e['create-name']['aria-invalid'], 'true');
+  await page.fire(e['create-form'], 'submit');
+  assert.match(e['create-error'].textContent, /reload/i);
+  await page.fire(e['create-form'], 'submit');
   assert.equal(page.redirect, '/login');
 });

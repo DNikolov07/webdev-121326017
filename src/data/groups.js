@@ -2,6 +2,29 @@
 
 function createGroups(pool) {
   return {
+    async insertWithOwner({ name, courseCode, maxMembers, ownerId }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows: [group] } = await client.query(
+          `INSERT INTO groups (name, course_code, max_members, owner_id)
+           VALUES ($1, $2, $3, $4) RETURNING id, name, course_code, max_members`,
+          [name, courseCode, maxMembers, ownerId],
+        );
+        const { rowCount } = await client.query(
+          'INSERT INTO memberships (group_id, user_id) VALUES ($1, $2)', [group.id, ownerId],
+        );
+        if (rowCount !== 1) throw new Error('Missing organizer membership');
+        await client.query('COMMIT');
+        return { id: group.id, name: group.name, courseCode: group.course_code, maxMembers: group.max_members };
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
     // Active groups with how many members each has. Read fresh on every call: no cache.
     async listActiveWithMemberCounts(userId = null) {
       const { rows } = await pool.query(`

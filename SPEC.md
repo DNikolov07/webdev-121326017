@@ -52,6 +52,8 @@ Study groups
 <!-- Stack, and the three or more screens. The graded checklist lives in docs/UI.md. -->
 Plain HTML, CSS and JavaScript served by Express. Three screens: sign in, my groups with their upcoming sessions, and one group with its members and a form to schedule a session (for the owner). Each screen handles loading, empty, error and success states. The checklist is in `docs/UI.md`.
 
+The Study groups page includes a keyboard-accessible “+ Create group” form independent of search and list updates. The organizer is included in Maximum participants. Success shows the saved group and an Open group link, even outside the current search.
+
 ## Architecture
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,
      plus one place where your own code does not match this layering. -->
@@ -67,6 +69,12 @@ One request, `POST /api/groups/2/join`, through every layer:
 The MCP server will enter at step 4, not step 3: the planned `join_group` tool calls the same `joinGroup`, so it gets the same rules and the same messages without going through HTTP.
 
 Where this code does not match its own layering: the check on the group id is split in two. The route refuses anything that is not digits only, and the service refuses a number below 1 or above the Postgres integer range. I left it this way on purpose: how the id is written in the URL (`0x2`, `1e1`) is an HTTP concern, while which numbers can name a group is a rule the future MCP tool needs too.
+
+### Creating groups (Slice 5 Step 2)
+
+Authenticated POST /api/groups accepts JSON with only `name`, `courseCode` and numeric `maxMembers`. The groups route verifies a dedicated session-bound X-CSRF-Token and passes the session user ID separately. The service trims a single-line title (1–120 UTF-16 units), trims and uppercases a course code (1–20 ASCII letters or digits starting with a letter), and requires an integer from 1 to 100. Only creation uses this upper bound. The data layer inserts the active group and its organizer membership on one client in one transaction.
+
+After commit, 201 returns a message and a group containing id, name, courseCode and freePlaces, with Location pointing to /api/groups/{id}. Invalid data returns 400, unauthenticated requests 401, invalid tokens 403, oversized bodies 413 and non-JSON requests 415. Unexpected failures use the generic 500 response. The existing list and MCP contracts are unchanged.
 
 ### Screen rendering (Exercise 4)
 
@@ -164,6 +172,16 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-40] After sign-out, protected pages redirect to /login and protected APIs return 401 even with the previous cookie.
 - [AC-41] At desktop and narrow widths the header remains usable by keyboard with visible focus and safely displays names containing special characters.
 
+### Slice 5 Step 2 — Create study groups
+- [AC-42] A signed-in student can open and cancel a labeled keyboard-accessible creation form in any list state. Cancel restores focus and writes nothing.
+- [AC-43] Valid creation returns 201 and saves one active group with trimmed title, normalized course and the signed-in organizer as sole first member. Five places leave four available.
+- [AC-44] Invalid titles, courses, unsupported fields and capacities other than integers from 1 through 100 cause no writes. The form explains errors and preserves correctable input.
+- [AC-45] Anonymous and pending sessions get 401. Missing, invalid or foreign tokens get 403 for signed-in requests. Supplied organizer or status fields cannot create a group.
+- [AC-46] A failed organizer membership insert rolls back the group insert, releases the client and returns a generic error.
+- [AC-47] Repeated activation while creating sends one request. The form announces progress and restores controls after failure without automatic retries.
+- [AC-48] Success shows the new group and an Open group link even outside the filter or after refresh failure. The saved group opens with organizer controls and persists across reload.
+- [AC-49] The organizer consumes one place. Capacity 1 is full and capacity 100 leaves 99 free. Duplicate joins, owner leave restrictions, final-place handling and scheduling permissions are preserved. HTTP and MCP listings agree.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -208,6 +226,14 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-39 | `test/http/auth.test.js` and `test/http/google.test.js` check CSRF, isolation, destruction failure, cookie expiry and redirects. |
 | AC-40 | `test/http/auth.test.js` and `test/http/google.test.js` check revoked session access. |
 | AC-41 | `test/http/auth.test.js` checks native controls, header position and literal escaped names. Width, keyboard and focus require browser verification. |
+| AC-42 | `test/http/createGroup.test.js`, `test/browser/groups.test.js` check markup, opening, cancel and focus. |
+| AC-43 | `test/services/createGroup.test.js`, `test/http/createGroup.test.js`, `test/http/google.test.js` check normalization and ownership. |
+| AC-44 | `test/services/createGroup.test.js`, `test/http/createGroup.test.js`, `test/browser/groups.test.js` check invalid data and boundaries. |
+| AC-45 | `test/http/createGroup.test.js`, `test/http/google.test.js`, `test/services/createGroup.test.js` check session, token and spoofing refusals. |
+| AC-46 | `test/http/createGroup.test.js` injects a membership failure after a real insert. `test/services/createGroup.test.js` checks propagation. |
+| AC-47 | `test/browser/groups.test.js` checks pending submissions, network failure and recovery. |
+| AC-48 | `test/browser/groups.test.js` and `test/http/createGroup.test.js` check confirmation, link, saved details and ownership. |
+| AC-49 | `test/services/createGroup.test.js`, `test/http/createGroup.test.js`, `test/mcp/tools.test.js` check capacity, permissions and cross-interface listings. |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->

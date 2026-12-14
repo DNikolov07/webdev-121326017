@@ -449,3 +449,15 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.63% for lines, 97.53% for branches and 96.53% for functions. The Exercise 3 checker passed 18/18 checks.
 - The student reported that all 12 manual Step 1 browser checks passed.
 - Remaining limitations include process-local MemoryStore sessions, which are lost on restart, and stale content that can remain visible in already-open tabs until the next request or reload. Live Google logout verification is pending deployment.
+
+## Slice 5 — Step 2 · Create study groups
+
+- The supervisor approved the inline “+ Create group” form and authenticated POST /api/groups endpoint for AC-42 through AC-49. New groups accept an integer capacity of 1–100 inclusive, counting the organizer. Existing capacity and membership rules remain unchanged.
+- The service validates and normalizes the title and course code, checks capacity and rejects client-supplied organizer identities. The endpoint uses a dedicated session-bound CSRF token. One PostgreSQL transaction creates the active group and inserts the signed-in organizer as its first member.
+- The form prevents duplicate in-flight submissions, preserves input on failure and never automatically retries creation. The confirmation and Open group link remain available if the list refresh fails.
+- Before database tests, verified that local PostgreSQL owned the port 5432 listeners. Read-only checks confirmed the cluster identity and distinct OIDs for studygroups (16384) and studygroups_test (16390). Only the disposable studygroups_test database was reset.
+- The AC-46 rollback test passed. After a real group insert, an injected membership insertion failure triggered rollback. The client was released and an independent lookup confirmed that the group did not persist.
+- All 13 new tests failed before implementation and passed afterward. The focused suite passed 38/38 and the full suite passed 254/254.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.65% for lines, 97.53% for branches and 96.03% for functions. The Exercise 3 checker passed 18/18 checks.
+- The student confirmed that all 14 manual browser checklist items passed.
+- Live Google verification remains pending. Automated Google tests used doubles. Persistent organizer-specific card controls are deferred to Step 3. Duplicate submission protection applies to one form, so independent tabs can still create similar groups.

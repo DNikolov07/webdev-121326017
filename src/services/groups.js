@@ -1,4 +1,4 @@
-// Rules for listing, joining and leaving study groups. Knows nothing about HTTP or MCP.
+// Rules for creating, listing, joining and leaving study groups. Knows nothing about HTTP or MCP.
 
 // The messages a student sees. They live here so the HTTP API and the MCP server say the same thing.
 const JOINED = 'You joined this group';
@@ -38,6 +38,39 @@ const isOwner = (group, userId) => group.ownerId === userId;
 
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
+
+class CreateGroupError extends Error {
+  constructor(message, field) {
+    super(message);
+    this.name = 'CreateGroupError';
+    this.field = field;
+  }
+}
+
+// The authenticated user is a separate argument, never a property of the submitted form.
+async function createGroup({ groups }, userId, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).some(key => !['name', 'courseCode', 'maxMembers'].includes(key))) {
+    throw new CreateGroupError('Submit only the group title, course code and maximum participants.');
+  }
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name || name.length > 120 || /[\p{Cc}\p{Cs}\u2028\u2029]/u.test(name)) {
+    throw new CreateGroupError('Enter a single-line group title of 1 to 120 characters.', 'name');
+  }
+  const course = typeof input.courseCode === 'string' ? input.courseCode.trim() : '';
+  if (!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(course)) {
+    throw new CreateGroupError('Use 1 to 20 letters or digits, starting with a letter (for example CS201).', 'courseCode');
+  }
+  const { maxMembers } = input;
+  if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 100) {
+    throw new CreateGroupError('Enter a whole number from 1 to 100.', 'maxMembers');
+  }
+  const saved = await groups.insertWithOwner({ name, courseCode: course.toUpperCase(), maxMembers, ownerId: userId });
+  return {
+    message: 'Study group created',
+    group: { id: saved.id, name: saved.name, courseCode: saved.courseCode, freePlaces: freePlaces(saved.maxMembers, 1) },
+  };
+}
 
 // Course codes are compared without regard to case or surrounding spaces: " cs201 " is CS201.
 const sameCourse = (a, b) => a.trim().toUpperCase() === b.trim().toUpperCase();
@@ -120,4 +153,4 @@ async function leaveGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };
+module.exports = { createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };

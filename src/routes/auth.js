@@ -14,6 +14,7 @@ async function establishSession(req, user) {
   req.session.userId = user.id;
   req.session.displayName = user.displayName;
   // Generate once per authenticated session so all open tabs can submit their forms.
+  req.session.createGroupCsrf = randomBytes(32).toString('base64url');
   req.session.logoutCsrf = randomBytes(32).toString('base64url');
   try {
     await promisify(req.session.save).call(req.session);

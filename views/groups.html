@@ -9,8 +9,44 @@
 <body>
   <!-- header -->
   <main class="page">
-    <h1>Study groups</h1>
+    <div class="groups-heading">
+      <h1>Study groups</h1>
+      <button id="create-toggle" class="button button--inline" type="button"
+              aria-expanded="false" aria-controls="create-panel">+ Create group</button>
+    </div>
     <p class="lead">Active study groups and how many places are still free.</p>
+
+    <section id="create-panel" class="card" aria-labelledby="create-heading" hidden>
+      <h2 id="create-heading">Create a study group</h2>
+      <form id="create-form" class="stack" novalidate>
+        <input type="hidden" id="create-csrf" value="{{createGroupCsrf}}">
+        <div class="field">
+          <label for="create-name">Group title</label>
+          <input id="create-name" name="name" required maxlength="120">
+        </div>
+        <div class="field">
+          <label for="create-course">Course code</label>
+          <input id="create-course" name="courseCode" required maxlength="20" aria-describedby="course-hint">
+          <p class="hint" id="course-hint">Start with a letter and use up to 20 letters or digits, for example CS201.</p>
+        </div>
+        <div class="field">
+          <label for="create-capacity">Maximum participants</label>
+          <input id="create-capacity" type="number" name="maxMembers" required min="1" max="100" step="1"
+                 aria-describedby="capacity-hint">
+          <p class="hint" id="capacity-hint">1 to 100, including you as the organizer.</p>
+        </div>
+        <p id="create-error" class="message" role="alert" hidden></p>
+        <div class="create-actions">
+          <button id="create-submit" class="button button--inline" type="submit">Create group</button>
+          <button id="create-cancel" class="button button--inline button--secondary" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+    <p id="create-progress" role="status"></p>
+    <div class="create-result">
+      <span id="create-success" role="status"></span>
+      <a id="create-link" hidden>Open group</a>
+    </div>
 
     <form id="groups-search" class="course-search" role="search">
       <div class="field">

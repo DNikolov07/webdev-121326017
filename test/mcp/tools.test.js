@@ -175,3 +175,27 @@ test('AC-22 join_group and open_groups without a valid token are refused and cha
   assert.equal(await rowsFor(id, userIds.ana), 0);
   assert.equal(await totalRows(), totalBefore);
 });
+
+test('AC-49 HTTP-created group matches open_groups before and after the last place is taken', async () => {
+  const cookie = cookieFrom(await app.request('/api/login', { method: 'POST',
+    body: { email: 'ana@example.com', password: SEED_PASSWORD } }));
+  const html = await (await app.request('/groups', { cookie })).text();
+  const token = html.match(/id="create-csrf" value="([^"]+)"/)[1];
+  const courseCode = 'NEW42';
+  const res = await fetch(app.base + '/api/groups', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+    body: JSON.stringify({ name: 'New duo', courseCode, maxMembers: 2 }),
+  });
+  assert.equal(res.status, 201);
+  const { group } = await res.json();
+  for (const freePlaces of [1, 0]) {
+    const expected = [{ ...group, freePlaces }];
+    assert.deepEqual(await apiGroupsFor(courseCode), expected);
+    const result = await callTool(tokens.carla, 'open_groups', { courseCode });
+    assert.deepEqual(result.structuredContent, { groups: expected });
+    if (freePlaces) {
+      const joined = await callTool(tokens.boris, 'join_group', { groupId: group.id });
+      assert.equal(joined.isError, false);
+    }
+  }
+});

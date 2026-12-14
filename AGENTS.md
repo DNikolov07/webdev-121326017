@@ -23,6 +23,7 @@ CoLearn is a web app where students create or join study groups for a course and
 - Build with `docker build -t studygroups:step45 .`. Supply `DATABASE_URL` and `SESSION_SECRET` at runtime. The image listens on `PORT` (default 3000) and runs no database setup.
 - Both login methods establish the session display name and a per-session CSRF token for POST /logout. Protected pages use the shared server-rendered header.
 - Optional Google login requires migration 004 and the three GOOGLE_* settings in `.env.example`. Existing accounts confirm their password before first linking. Use one process for the coursework MemoryStore and pending proofs. Focused doubles: `node --test test/http/google*.test.js test/services/google.test.js`.
+- Group creation uses POST /api/groups with a separate per-session CSRF token. New capacity is 1–100 including the organizer. Insert the group and organizer membership in one transaction.
 - Test: `npm test` (requires running PostgreSQL and wipes and reseeds the verified local test database)
 - Coverage: `npm run coverage` (same preflight and destructive resets as tests)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)

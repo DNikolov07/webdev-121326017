@@ -169,3 +169,30 @@ test('AC-36 AC-38 AC-39 Google linking and returning login share the account hea
   const next = await begin();
   await check(cookie(await get(next.path, next.sid)));
 });
+
+test('AC-43 AC-45 pending Google proof cannot create, confirmed account becomes organizer', async t => {
+  const writes = [];
+  const pool = {
+    async query(sql) { return { rows: sql.includes('WHERE google_sub') ? [] : [{ id: 8, display_name: 'Student', password_hash: 'hash', google_sub: null }] }; },
+    async connect() {
+      return {
+        async query(sql, params) {
+          if (params) writes.push(params);
+          return { rows: [{ id: 9, name: 'Team', course_code: 'CS201', max_members: 5 }], rowCount: 1 };
+        },
+        release() {},
+      };
+    },
+  };
+  const { get, pending } = await fixture(t, { pool });
+  const { sid, csrf } = await pending();
+  const create = (session, token) => get('/api/groups', session,
+    JSON.stringify({ name: 'Team', courseCode: 'CS201', maxMembers: 5 }),
+    { 'Content-Type': 'application/json', 'X-CSRF-Token': token });
+  assert.equal((await create(sid, csrf)).status, 401);
+  const session = cookie(await get('/auth/google/link', sid, new URLSearchParams({ csrf, password: 'ok' })));
+  const html = await (await get('/groups', session)).text();
+  const token = html.match(/id="create-csrf" value="([^"]+)"/)[1];
+  assert.equal((await create(session, token)).status, 201);
+  assert.deepEqual(writes, [['Team', 'CS201', 5, 8], [9, 8]]);
+});

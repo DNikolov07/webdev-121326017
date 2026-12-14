@@ -70,7 +70,7 @@ const ENV = { GEMINI_API_KEY: 'test-key-not-real', MODEL_NAME: 'some-model' };
 test('AC-29 the owner who asks with a title and notes gets the plan as bullet lines and no note; the model is asked once', async () => {
   const { deps, client } = fakeDeps();
   assert.deepEqual(await suggestPlan(deps, ask()), { plan: '- Review BFS\n- Practise Dijkstra', note: null });
-  assert.equal(client.calls.length, 2);
+  assert.equal(client.calls.length, 1);
 });
 
 test('AC-29 bullet markers of any kind and blank lines are tidied into one "- " line per point', async () => {

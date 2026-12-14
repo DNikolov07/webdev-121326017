@@ -39,6 +39,25 @@ const isOwner = (group, userId) => group.ownerId === userId;
 // Never negative, even if a group was shrunk below its current member count.
 const freePlaces = (maxMembers, memberCount) => Math.max(0, maxMembers - memberCount);
 
+class MembersError extends Error {
+  constructor(code) {
+    super(code === 'not_found' ? JOIN_MESSAGES.not_found : 'Only the organizer can view members.');
+    this.code = code;
+  }
+}
+
+async function listGroupMembers({ groups }, { groupId, userId }) {
+  if (!validGroupId(groupId)) throw new MembersError('not_found');
+  return groups.inGroupTransaction(groupId, async tx => {
+    if (!tx.group || tx.group.status !== 'active') throw new MembersError('not_found');
+    if (!isOwner(tx.group, userId)) throw new MembersError('forbidden');
+    const rows = await tx.listMembers();
+    return { members: rows.map(({ displayName }) => ({
+      displayName: !displayName.trim() || displayName.includes('@') ? 'Unnamed member' : displayName,
+    })) };
+  });
+}
+
 class CloseGroupError extends Error {
   constructor(code) {
     super(code === 'not_found' ? JOIN_MESSAGES.not_found : 'Only the organizer can close this group.');
@@ -212,4 +231,4 @@ async function leaveGroup({ groups }, { userId, groupId }) {
   });
 }
 
-module.exports = { closeGroup, CloseGroupError, editGroup, EditGroupError, createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };
+module.exports = { listGroupMembers, MembersError, closeGroup, CloseGroupError, editGroup, EditGroupError, createGroup, CreateGroupError, listActiveGroups, listGroupsForViewer, joinGroup, JoinError, leaveGroup, LeaveError, MAX_GROUP_ID, freePlaces };

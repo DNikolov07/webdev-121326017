@@ -93,6 +93,15 @@ function createGroups(pool) {
             if (result.rowCount !== 1) throw new Error('Expected one group to close');
             return result.rows[0];
           },
+          async listMembers() {
+            const { rows } = await client.query(
+              `SELECT u.display_name AS "displayName"
+                 FROM memberships m JOIN users u ON u.id = m.user_id
+                WHERE m.group_id = $1
+                ORDER BY u.display_name, u.id`, [groupId],
+            );
+            return rows;
+          },
           async isMember(userId) {
             const { rowCount } = await client.query(
               'SELECT 1 FROM memberships WHERE group_id = $1 AND user_id = $2',
@@ -140,4 +149,12 @@ function createGroups(pool) {
   };
 }
 
-module.exports = { createGroups };
+// Diagnostic for integration tests observing lock ordering from a third connection.
+async function isBlockedBy(pool, waiter, blocker) {
+  const { rows } = await pool.query(
+    'SELECT $2::int = ANY(pg_blocking_pids($1::int)) AS blocked', [waiter, blocker],
+  );
+  return rows[0].blocked;
+}
+
+module.exports = { createGroups, isBlockedBy };

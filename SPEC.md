@@ -92,6 +92,12 @@ The organizer confirms closure on an active group card. The dialog explains that
 
 The service checks active status and ownership under the same parent row lock as joining, leaving and editing. Scheduling validates and inserts on that transaction’s client. Deletion locates the parent first, locks it, re-reads the session and checks the locked owner before removal. A prior committed change stands. A writer waiting behind closure sees a closed group. Suggestions run outside write transactions and cannot save sessions.
 
+### Registered members (AC-3)
+
+Authenticated `GET /api/groups/:id/members` returns 200 with `{"members":[{"displayName":"Ana Petrova"}]}` or `{"members":[]}`. All responses use no-store. Only the session supplies identity. Signed-out and pending users receive 401. Invalid, missing and closed targets receive 404. Other signed-in users receive 403 for active groups they do not organize.
+
+The service checks active status and ownership under the parent lock before fetching names on the same client. Membership rows determine inclusion. Order by display name then user ID, returning only the name. Blank names and names containing @ appear as “Unnamed member”. The details page loads the roster independently for organizers. Refresh members reads a new snapshot without reloading sessions or scheduling drafts. Reload the page to refresh both free places and names. Changes in another tab become visible on refresh.
+
 ### Screen rendering (Exercise 4)
 
 | Screen | Rendering strategy | Reason | What the user sees while waiting |
@@ -222,12 +228,23 @@ These are individual browser measurements, not guaranteed response times or a lo
 - [AC-67] MCP open_groups and my_upcoming_sessions omit closed groups. join_group returns Group not found. Tool contracts stay unchanged.
 - [AC-68] The UI prevents duplicate submissions, announces outcomes, preserves search and handles stale or uncertain results and failed refreshes without retrying writes.
 
+### Slice 5 Step 5 — Registered members (AC-3)
+
+- [AC-69] AC-3 organizers see each registration once on opening active details. Include the organizer only if registered and preserve duplicate names.
+- [AC-70] AC-3 members who are not organizers and outsiders see no roster and make no roster request. Direct access returns 403. Signed-out and pending users receive 401.
+- [AC-71] AC-3 returns ordered display names only with no-store, privacy fallbacks and literal text rendering.
+- [AC-72] AC-3 refresh reflects committed joins and cancellations. Reads serialize in either order with both operations and exclude rolled-back changes.
+- [AC-73] AC-3 invalid, absent and closed targets return 404. Roster reads serialize with closure. Closed details retain the missing-group state.
+- [AC-74] AC-3 loading, success, empty, retry and access loss support responsive layouts and keyboard use. Failures clear names, late responses cannot restore them and ordinary refresh preserves drafts and sessions.
+- [AC-75] AC-3 preserves group summaries, details payloads, free-place rules, session controls and MCP contracts without exposing rosters.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
 | --- | --- |
 | AC-1 | `test/http/groups.test.js` · "AC-1 padded lowercase search returns only active groups of that course, including full groups" checks CS201 and full MA102 with their free-place counts. The supervisor also verified filtering in the browser. |
 | AC-2 | Proved at slice level by AC-15: `test/http/join.test.js` · "AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row" and "AC-15 AC-2 two students who join at the same time for the last free place…"; `test/services/join.test.js` · two "AC-15 AC-2 …" unit tests |
+| AC-3 | `test/services/groupMembers.test.js`, `test/http/groupMembers.test.js` and `test/browser/group.test.js` explicitly test organizer and non-organizer views. See AC-69 through AC-75. |
 | AC-4 | Proved at slice level by AC-16: `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests |
 | AC-5 | `test/http/suggest.test.js` · "AC-30 AC-5 with no Gemini key the owner who asks for a plan gets 200, an empty plan and the note, and can still schedule the session" |
 | AC-6 | `test/services/groups.test.js` (2) checks unmatched, blank and repeated codes. `test/http/groups.test.js` (3) checks authentication, the labeled form and empty results including closed-only courses. `test/browser/groups.test.js` (6) checks that submitted searches clear previous cards and announce "No study groups found for this course", plus unfiltered browsing, retry, Show all and late responses. |
@@ -293,6 +310,13 @@ These are individual browser measurements, not guaranteed response times or a lo
 | AC-66 | `test/http/closeGroup.test.js`, `test/services/sessions.test.js`, `test/http/sessions.test.js`, `test/http/suggest.test.js` |
 | AC-67 | `test/mcp/tools.test.js`, `test/mcp/sessions.test.js` |
 | AC-68 | `test/browser/groups.test.js` |
+| AC-69 | `test/services/groupMembers.test.js`, `test/http/groupMembers.test.js`, `test/browser/group.test.js` |
+| AC-70 | `test/services/groupMembers.test.js`, `test/http/groupMembers.test.js`, `test/browser/group.test.js` |
+| AC-71 | `test/services/groupMembers.test.js`, `test/http/groupMembers.test.js`, `test/browser/group.test.js` |
+| AC-72 | `test/http/groupMembers.test.js` observes PostgreSQL blocking and rollback for join and leave. |
+| AC-73 | `test/http/groupMembers.test.js`, `test/services/groupMembers.test.js`, `test/browser/group.test.js` |
+| AC-74 | `test/browser/group.test.js` exercises states and delayed responses in a VM. Student keyboard and responsive browser checks remain pending. |
+| AC-75 | `test/http/groupMembers.test.js`, `test/browser/group.test.js` and existing regressions in `test/mcp/tools.test.js` and `test/mcp/sessions.test.js` |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
@@ -334,5 +358,5 @@ Slice 4b (suggested session plan):
 - Added 37 automated tests, bringing the total to 156 passing tests. All 119 previous tests continue to pass. Service coverage is 100% for lines, branches and functions. Overall coverage is 99.38% for lines, 97.03% for branches and 96.97% for functions. Both coverage gates passed. The Exercise 3 checker passed 18/18 checks.
 - I tested valid and invalid course searches, empty results and network error recovery in the browser. Using two independent browser sessions, I verified that Carla could not join the full MA102 group, Boris could cancel his membership, and Carla could immediately claim the released place. The free-place count changed from 0 to 1 and back to 0.
 - A card may retain an outdated Joined button if the same student cancels their membership in another browser tab. Reloading or submitting a new search resolves the display issue. I accepted this limitation because it does not affect database integrity or the required membership handoff.
-- AC-3 remains outside this slice. The structural checker's substring matching can incorrectly count AC-30 as evidence for AC-3. Therefore, 18/18 structural checks do not yet establish complete acceptance of the project.
+- AC-3 was deferred at this stage. Slice 5 Step 5 implements it with standalone AC-3 test titles for both roles. The structural checker alone can match AC-30 by substring.
 - Accepted for AC-1, AC-6 and AC-7. The existing architecture, authentication, MCP contracts, membership constraints and coverage thresholds were preserved.

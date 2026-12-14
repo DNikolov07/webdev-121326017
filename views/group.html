@@ -30,6 +30,14 @@
       </ul>
     </section>
 
+    <section id="members-section" class="section card stack" aria-labelledby="members-heading" hidden>
+      <h2 id="members-heading">Registered members</h2>
+      <p id="members-status" class="status" role="status" aria-live="polite"></p>
+      <button id="members-refresh" type="button" class="button button--secondary button--inline"
+              aria-controls="members-list">Refresh members</button>
+      <ul id="members-list" aria-describedby="members-status"></ul>
+    </section>
+
     <!-- Only the group owner sees this form; group.js shows it when the API says isOwner. -->
     <section id="schedule-section" class="section card" aria-labelledby="schedule-heading" hidden>
       <h2 id="schedule-heading">Schedule a session</h2>

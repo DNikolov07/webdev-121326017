@@ -220,3 +220,10 @@ a.brand:hover { text-decoration: underline; }
 .button--danger { background: var(--color-error); color: var(--color-surface); }
 .group-card__close { color: var(--color-error); }
 #close-result:not(:empty), #close-progress:not(:empty) { display: block; margin-block: var(--space-3); }
+
+#members-list {
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
+  min-height: 1.5em;
+}
+#members-refresh[aria-disabled="true"] { cursor: progress; }

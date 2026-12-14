@@ -125,6 +125,7 @@
       fail('Could not reach the server. Try again.');
       return;
     }
+    if ([401, 403].includes(res.status)) clearMembers();
     if (res.status === 401) {
       window.location.assign('/login');
       return;
@@ -185,6 +186,7 @@
       showFormError('Could not reach the server. Try again, or write the plan yourself.');
       return;
     }
+    if ([401, 403, 404].includes(res.status)) clearMembers();
     if (res.status === 401) {
       window.location.assign('/login');
       return;
@@ -254,6 +256,7 @@
       showFormError('Could not reach the server. Try again.');
       return;
     }
+    if ([401, 403, 404].includes(res.status)) clearMembers();
     if (res.status === 401) {
       window.location.assign('/login');
       return;
@@ -279,7 +282,71 @@
     showFormError('Could not schedule this session right now. Please try again.');
   });
 
+  const membersSection = document.getElementById('members-section');
+  const membersList = document.getElementById('members-list');
+  const membersStatus = document.getElementById('members-status');
+  const refresh = document.getElementById('members-refresh');
+  let generation = 0;
+  let loadingMembers = false;
+
+  function clearMembers() {
+    generation++;
+    membersSection.hidden = true;
+    membersList.textContent = '';
+    membersStatus.textContent = '';
+    loadingMembers = false;
+  }
+
+  function setLoading(busy) {
+    loadingMembers = busy;
+    membersList.setAttribute('aria-busy', String(busy));
+    refresh.setAttribute('aria-disabled', String(busy));
+  }
+
+  async function loadMembers() {
+    if (!isOwner || membersSection.hidden || loadingMembers) return;
+    const current = generation;
+    setLoading(true);
+    membersList.replaceChildren();
+    membersStatus.textContent = 'Loading members…';
+    try {
+      const res = await fetch(`/api/groups/${groupId}/members`, { cache: 'no-store' });
+      if (current !== generation) return;
+      if (res.status === 401) {
+        clearMembers();
+        window.location.assign('/login');
+        return;
+      }
+      if (res.status === 403) {
+        // Refresh the other controls once, without starting another roster request.
+        return load(false);
+      }
+      if (res.status === 404) {
+        showError('Group not found', false);
+        return;
+      }
+      const body = await jsonOf(res);
+      if (current !== generation) return;
+      if (!res.ok || !Array.isArray(body?.members) ||
+          body.members.some(m => typeof m?.displayName !== 'string')) throw Error('Invalid roster');
+      membersList.replaceChildren(...body.members.map(member => {
+        const item = document.createElement('li');
+        item.textContent = member.displayName;
+        return item;
+      }));
+      const count = body.members.length;
+      membersStatus.textContent = count ? `${count} registered member${count === 1 ? '' : 's'}` : 'No members registered.';
+    } catch {
+      if (current === generation) membersStatus.textContent = 'Could not load members. Try again.';
+    } finally {
+      if (current === generation) setLoading(false);
+    }
+  }
+
+  refresh.addEventListener('click', loadMembers);
+
   function showError(text, canRetry) {
+    clearMembers();
     status.textContent = '';
     sessionsSection.hidden = true;
     scheduleSection.hidden = true;
@@ -288,7 +355,9 @@
     errorBox.hidden = false;
   }
 
-  async function load() {
+  async function load(includeMembers = true) {
+    clearMembers();
+    const current = generation;
     errorBox.hidden = true;
     sessionsSection.hidden = false;
     list.innerHTML = placeholders;
@@ -305,14 +374,17 @@
     try {
       res = await fetch(`/api/groups/${groupId}`, { headers: { Accept: 'application/json' } });
     } catch {
+      if (current !== generation) return;
       showError('Could not reach the server. Check your connection and try again.', true);
       return;
     }
+    if (current !== generation) return;
     if (res.status === 401) {
       window.location.assign('/login');
       return;
     }
     const body = await jsonOf(res);
+    if (current !== generation) return;
     if (res.status === 404) {
       showError(typeof body?.error === 'string' ? body.error : 'Group not found', false);
       return;
@@ -331,8 +403,12 @@
     scheduleSection.hidden = !isOwner;
     startsAtInput.min = localNow();
     renderSessions();
+    if (isOwner && includeMembers) {
+      membersSection.hidden = false;
+      loadMembers();
+    }
   }
 
-  retry.addEventListener('click', load);
+  retry.addEventListener('click', () => load());
   load();
 })();

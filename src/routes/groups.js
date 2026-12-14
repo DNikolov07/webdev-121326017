@@ -3,7 +3,7 @@ const { renderPage } = require('./renderPage');
 const express = require('express');
 const { requirePageAuth, requireApiAuth } = require('./requireAuth');
 const {
-  closeGroup, CloseGroupError, createGroup, CreateGroupError, editGroup, EditGroupError, listGroupsForViewer,
+  listGroupMembers, MembersError, closeGroup, CloseGroupError, createGroup, CreateGroupError, editGroup, EditGroupError, listGroupsForViewer,
   joinGroup, JoinError, leaveGroup, LeaveError,
 } = require('../services/groups');
 
@@ -62,6 +62,23 @@ function createGroupsRouter({ groups }) {
         userId: req.session.userId,
       }));
     } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/api/groups/:id/members', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  }, requireApiAuth, async (req, res, next) => {
+    try {
+      res.json(await listGroupMembers({ groups }, {
+        groupId: /^\d+$/.test(req.params.id) ? Number(req.params.id) : NaN,
+        userId: req.session.userId,
+      }));
+    } catch (err) {
+      if (err instanceof MembersError) {
+        return res.status(err.code === 'not_found' ? 404 : 403).json({ error: err.message });
+      }
       next(err);
     }
   });

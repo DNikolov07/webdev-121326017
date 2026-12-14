@@ -487,3 +487,15 @@ Exercise 4, Step 6 — CI prepared for supervisor review
 - The final focused suite passed 109/109 and the full suite passed 297/297. Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.68% for lines, 97.56% for branches and 96.39% for functions.
 - The student confirmed that all 15 manual browser checklist items passed.
 - CoLearn offers no reopening, history viewer or automatic cancellation notifications. Already-open tabs can display stale information until refreshed. Live Google verification remains pending. Automated Google tests used doubles.
+
+## Slice 5 — Step 5 · Organizer-only member roster
+
+- Implemented the original AC-3 and AC-69 through AC-75. Organizers see the registered members on their active group details page, including themselves if registered. Duplicate names remain separate. The service checks active status and organizer identity from the signed-in session before querying names. Non-organizers cannot retrieve the roster through direct API requests.
+- GET /api/groups/:id/members returns only displayName for each registration and sets Cache-Control to no-store. The roster refreshes independently of upcoming sessions and scheduling drafts.
+- Roster reads share the parent group row lock with joins, cancellations and closure. Refresh reflects committed membership changes and excludes rolled-back writes. All 9/9 concurrency and rollback tests passed. Independent PostgreSQL clients and pg_blocking_pids confirmed blocking in both lock orders for each operation.
+- Before destructive tests, verified that local PostgreSQL owned the port 5432 listeners. Read-only checks confirmed cluster identifier 7718851530242439861 and distinct OIDs for studygroups (16384) and studygroups_test (16390). Explicit local database URLs were used throughout, including the checker’s nested tests. Only studygroups_test was reset.
+- The RED baseline recorded 3 passed and 20 failed. The first implementation passed 23/23 focused tests and 318/318 full-suite tests.
+- A regression test revealed that a delayed roster response could restore names after scheduling reported group closure. The fix clears the roster and invalidates pending responses when access is lost. The final focused suite passed 25/25 and the full suite passed 320/320.
+- Service coverage reached 100% for lines, branches and functions. Overall coverage was 99.57% for lines, 97.52% for branches and 96.55% for functions. The Exercise 3 checker passed 18/18 checks.
+- The student confirmed that all 18 manual AC-3 checklist items passed, including direct API authorization and response privacy.
+- The roster is a snapshot. Group details and roster counts load separately and can reflect different moments until the page is refreshed. The conservative fallback displays “Unnamed member” for any name containing @, including legitimate handles. Screen-reader behavior remains unverified.

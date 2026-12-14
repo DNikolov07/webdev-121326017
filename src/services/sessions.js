@@ -161,4 +161,5 @@ module.exports = {
   activeGroup,
   requiredText,
   TITLE_MAX,
+  PLAN_MAX,
 };

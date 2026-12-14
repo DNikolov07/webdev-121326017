@@ -110,6 +110,13 @@ Where this code does not match its own layering: the check on the group id is sp
 - [AC-27] The owner who deletes a session gets 204, the session is gone from the group page, and no row for it remains in `sessions`.
 - [AC-28] The MCP tool `my_upcoming_sessions` returns the upcoming sessions, with time and place, of every group the token's owner belongs to, sorted by start time, with no past session and no session of a group they are not in.
 
+### Slice 4b: suggested session plan (the model feature)
+- [AC-29] The owner who presses "Suggest plan" with a title and notes gets a plan of one to five short bullet points in the plan field, which they can edit before saving; only the title and the notes are sent to the model, nothing about any member.
+- [AC-30] When the model has no key, times out (5 seconds) or answers 429, the plan field stays empty with the note "Suggestion unavailable, write the plan yourself", and the session can still be saved.
+- [AC-31] An answer that is empty, has more than five points, or a point longer than 200 characters is discarded and treated like AC-30.
+- [AC-32] A member who is not the owner and asks for a suggestion gets 403 "Only the group owner can do this", and the model is never called.
+- [AC-33] Nothing is saved by a suggestion: `sessions` changes only when the owner presses "Schedule session", and the saved row then holds the plan as edited.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
 | Criterion | Test |
@@ -117,6 +124,7 @@ Where this code does not match its own layering: the check on the group id is sp
 | AC-1 |  |
 | AC-2 | Proved at slice level by AC-15: `test/http/join.test.js` · "AC-15 AC-2 a student who joins a group with no free places gets 409 "Group Full" and no new row" and "AC-15 AC-2 two students who join at the same time for the last free place…"; `test/services/join.test.js` · two "AC-15 AC-2 …" unit tests |
 | AC-4 | Proved at slice level by AC-16: `test/http/join.test.js` · "AC-16 AC-4 a member who joins the same group again gets 409 "You are already in this group" and still exactly one row"; `test/services/join.test.js` · three "AC-16 AC-4 …" unit tests |
+| AC-5 | `test/http/suggest.test.js` · "AC-30 AC-5 with no Gemini key the owner who asks for a plan gets 200, an empty plan and the note, and can still schedule the session" |
 | AC-10 | `test/http/auth.test.js` · "AC-10 a visitor who opens /groups without signing in lands on /login"; `test/http/groups.test.js` · "AC-10 the list API refuses a visitor who is not signed in with a 401" |
 | AC-11 | `test/http/groups.test.js` · "AC-11 after signing in with a seeded account, /groups shows the seeded active groups…"; `test/services/groups.test.js` · three "AC-11 …" unit tests |
 | AC-12 | `test/http/groups.test.js` · "AC-12 deleting one group row in the database and reloading removes that group from the list" |
@@ -138,6 +146,11 @@ Where this code does not match its own layering: the check on the group id is sp
 | AC-26 | `test/http/sessions.test.js` · "AC-26 a signed-in member who is not the owner gets 403 "Only the group owner can do this" for scheduling and removing, and sessions is unchanged" and "AC-26 a visitor who is not signed in gets 401 for the group page, scheduling and removing, and sessions is unchanged"; `test/services/sessions.test.js` · three "AC-26 …" unit tests (schedule, even with an invalid body; remove; isOwner false on the group page) |
 | AC-27 | `test/http/sessions.test.js` · "AC-27 AC-8 the owner who removes a session gets 204, it is gone from the group page, and no row for it remains", "AC-27 the group page API shows the owner the upcoming sessions sorted by time, no past one, and isOwner true; a member gets isOwner false", "AC-27 the /groups/:id page is served to a signed-in user and sends a visitor to /login" and "AC-27 removing a session that does not exist, or with a malformed id, gets 404 "Session not found""; `test/services/sessions.test.js` · four "AC-27 …" unit tests |
 | AC-28 | `test/mcp/sessions.test.js` · "AC-28 my_upcoming_sessions gives a member the upcoming sessions of their group with time and place, sorted by start time, and no past session", "AC-28 my_upcoming_sessions leaves out the sessions of a group the token's owner is not in", "AC-28 AC-8 a session the owner removes disappears from the member's my_upcoming_sessions and leaves no row" and "AC-28 my_upcoming_sessions without a valid token is refused and changes nothing in sessions"; `test/services/sessions.test.js` · two "AC-28 …" unit tests (user id and current time passed to the store, real clock) |
+| AC-29 | `test/services/suggest.test.js` · "AC-29 the owner who asks with a title and notes gets the plan as bullet lines and no note; the model is asked once" and "AC-29 only the title and the notes are sent: nothing about the group, its owner or any member" and "AC-29 a formatted plan of exactly 1000 characters is returned intact" and "AC-29 a shorter suggestion keeps its original points after formatting" |
+| AC-30 | `test/services/suggest.test.js` · "AC-30 AC-5 with no key or no model name there is no client, and the owner gets an empty plan with the note" and "AC-30 AC-5 the model gets 5 seconds; one that does not answer in time gives an empty plan with the note" and "AC-30 AC-5 a 429 from the model, or any other error status, gives an empty plan with the note" |
+| AC-31 | `test/services/suggest.test.js` · "AC-31 an empty answer, or one with only blank lines or bare markers, is discarded: empty plan with the note" and "AC-31 an answer with six points is discarded: empty plan with the note" and "AC-31 an answer with one point over 200 characters is discarded: empty plan with the note" and "AC-31 a formatted plan over 1000 characters falls back even when each point fits" |
+| AC-32 | `test/http/suggest.test.js` · "AC-32 a member who is not the owner and asks for a plan gets 403 "Only the group owner can do this", and sessions is unchanged" · `test/services/suggest.test.js` · "AC-32 a member who is not the owner gets "Only the group owner can do this", even with an empty title, and the model is never called" |
+| AC-33 | `test/services/suggest.test.js` · "AC-33 a suggestion, successful or not, writes nothing to sessions" · `test/http/suggest.test.js` · "AC-33 a suggestion saves nothing: sessions is unchanged after several suggestions" and "AC-33 the owner who schedules with a plan gets 201 and the row holds the plan as edited, trimmed" · `test/services/sessions.test.js` · "AC-33 the owner schedules a session with a plan: the plan as edited is trimmed and written with the row" |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
@@ -156,3 +169,18 @@ Slice 3 (MCP tools):
 - Missed: a call sent just before the client closes stdin was answered "Could not reach the database right now". Fixed with a test.
 - Reinterpreted: `open_groups` needs a token too, like `/api/groups` needs a session.
 - Changed in the spec: `open_groups` "Who may call it" from "anyone" to "the token's owner".
+
+Slice 4a (study sessions and my_upcoming_sessions):
+- Passed: AC-8 and AC-23 to AC-28, by automated tests and manual verification using curl, psql, the browser and MCP calls with real tokens. All 86 tests passed, with 100% service coverage.
+- The owner can schedule and delete sessions. Non-owners cannot perform these actions. The MCP tool returns only the upcoming sessions of groups the authenticated user belongs to.
+- Missed: nothing identified during the final checkpoint within this slice's scope.
+- Changed in the spec: nothing. Added Traceability rows for AC-8 and AC-23 to AC-28.
+
+Slice 4b (suggested session plan):
+- Passed: AC-5 and AC-29 to AC-33 within the scope of automated tests, code review and manual verification. I checked the no-key fallback in the browser, scheduled a session with an edited plan and verified the saved plan in psql.
+- Missed: the model could return five individually valid points that exceeded the 1,000-character scheduling limit after formatting. Fixed by checking the complete formatted plan against the existing limit and returning the fallback when it is exceeded. Three regression tests were added.
+- Changed in review: clarified the privacy hint so that it distinguishes the title and notes sent to the model from the information saved when scheduling a session.
+- Final results: 119/119 tests passed, with zero failures, cancellations or skips. Service coverage is 100%. Overall coverage is 99.10% lines, 95.54% branches and 96.63% functions. Both coverage gates passed.
+- Limitation: successful model responses were tested with fake clients. A live Gemini provider response was not manually verified.
+- Outstanding: Exercise 3 passes 17/18 checks. AC-6 and AC-7 still require implementation and tests outside this slice.
+- Changed in the spec: no acceptance criteria were changed. Traceability rows were added for AC-5 and AC-29 to AC-33.

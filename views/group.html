@@ -45,6 +45,20 @@
           <label for="session-starts-at">Start time</label>
           <input id="session-starts-at" name="startsAt" type="datetime-local" required>
         </div>
+        <div class="field">
+          <label for="session-notes">Notes for the suggestion (optional)</label>
+          <textarea id="session-notes" rows="3" maxlength="1000" aria-describedby="session-notes-hint"></textarea>
+          <p id="session-notes-hint" class="hint">The title and notes are sent to the model when requesting a suggestion. Notes are not stored separately. Your session title and final plan are saved when you schedule. Avoid including personal information.</p>
+        </div>
+        <div class="suggest-row">
+          <button id="suggest-button" type="button" class="button button--inline button--secondary">Suggest plan</button>
+          <p id="suggest-status" class="hint" role="status" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <label for="session-plan">Plan (optional)</label>
+          <textarea id="session-plan" name="plan" rows="6" maxlength="1000" aria-describedby="session-plan-hint"></textarea>
+          <p id="session-plan-hint" class="hint">Up to 1000 characters. Edit a suggestion as you like; it is saved with the session.</p>
+        </div>
         <p id="schedule-error" class="message" role="alert" hidden></p>
         <p id="schedule-done" class="done" role="status"></p>
         <button id="schedule-button" type="submit" class="button">Schedule session</button>

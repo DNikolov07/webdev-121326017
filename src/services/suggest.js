@@ -3,7 +3,7 @@
 // No key, a timeout, a 429, any other error, or an answer that fails the checks all give the same fallback,
 // so scheduling works the same with or without the model. A suggestion saves nothing.
 const {
-  activeGroup, requiredText, SessionError, TITLE_MAX,
+  activeGroup, requiredText, SessionError, TITLE_MAX, PLAN_MAX,
 } = require('./sessions');
 
 const TIMEOUT_MS = 5000;
@@ -79,7 +79,10 @@ function parsePlan(answer) {
   if (points.length === 0) throw new ModelError('the answer is empty');
   if (points.length > MAX_POINTS) throw new ModelError(`the answer has more than ${MAX_POINTS} points`);
   if (points.some((point) => point.length > MAX_POINT)) throw new ModelError(`a point is longer than ${MAX_POINT} characters`);
-  return points.map((point) => `- ${point}`).join('\n');
+  // The saved plan includes bullet markers and line breaks.
+  const plan = points.map((point) => `- ${point}`).join('\n');
+  if (plan.length > PLAN_MAX) throw new ModelError('the formatted plan exceeds the session plan limit');
+  return plan;
 }
 
 function optionalNotes(value) {

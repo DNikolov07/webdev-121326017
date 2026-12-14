@@ -16,7 +16,7 @@ Study Groups is a web app where students create or join study groups for a cours
 - Seed: `npm run seed` (wipes and refills users, groups, memberships, sessions; demo password `studygroups-demo` or `SEED_PASSWORD`)
 - Run: `sudo service postgresql start && npm start` (serves http://localhost:3000)
 - Test: `npm test` (needs Postgres running; uses `TEST_DATABASE_URL`, else `DATABASE_URL` with `_test` appended, and wipes and reseeds that database)
-- Coverage: `npm run coverage`
+- Coverage: `npm run coverage` (needs Postgres running, uses the test database)
 - MCP server: `npm run --silent mcp` (reads `.env`; `open_groups` and `join_group` need `DATABASE_URL` and `MCP_TOKEN`)
 - MCP token: `npm run token -- <email>` (prints a token once for an existing user; only its hash is stored; `npm run seed` deletes all tokens)
 
@@ -42,7 +42,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 - The provider is named in exactly one file: `src/services/suggest.js` (Gemini, key in `GEMINI_API_KEY`, model in `MODEL_NAME`).
 - The key comes from an environment variable and is never committed or logged.
 - Every call has a timeout and a deterministic fallback, so the app still works when the provider is down or rate-limited.
-- The model's output is re-checked against real data before anything is saved or shown.
+- The model's output is validated before display: one to five non-empty bullet points, at most 200 characters per point and at most 1000 characters after formatting. Invalid output triggers the fallback. Nothing is saved until the owner schedules the session.
 - Tests never call the provider: they pass in a fake client.
 
 ## The MCP server

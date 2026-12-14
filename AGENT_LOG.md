@@ -147,6 +147,50 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
   - I ran npm run migrate and npm run seed on the dev database myself, and made a new MCP token afterwards because the seed deletes all tokens.
 - Changed in review: I wrongly thought checks/project.mjs did not exist and asked for checks/ex2.mjs and checks/ex3.mjs instead; the agent pointed out that it does exist and kept to my request. I replaced its weaker SQL grep with the exact one checks/ex3.mjs uses. I approved updating the tool names in test/mcp/server.test.js, because adding my_upcoming_sessions changes the spec, not a rule. It must still ask before npm run migrate and npm run seed on the dev database.
 
+## 2026-12-14 · Slice 4b: suggested session plan (AC-5, AC-29 to AC-33)
+- Goal: Build slice 4b from SPEC.md and nothing else: src/services/suggest.js calls Gemini with only the session title and notes, with a timeout, a fallback and output checks; an owner-only suggest endpoint; a "Suggest plan" button and an editable plan field in the schedule form; the plan saved with the session.
+- Autonomy: Claude Code in "accept edits" mode: it edits files without asking but must ask before every command and everything on the "Always ask before" list in AGENTS.md (sending user data to a third-party model is on it). Never auto mode. It stops at each checkpoint; there I review git diff (especially test/), run the tests and checks, and make every commit myself.
+- Checkpoints (the agent stops and waits for me at each):
+  1. After the plan, before any code.
+    - Done: the plan names Gemini only in src/services/suggest.js (key in the x-goog-api-key header, never in the URL), with AbortSignal.timeout(5000) and one catch that returns the fallback for no key, timeout, 429, errors and invalid answers. The owner check runs before the model is called; only the title and notes are in the prompt and nothing is logged. createApp does not read the environment, so tests can never reach Gemini even with a key in .env. No migration (sessions.plan exists), no new dependency. I approved it in accept-edits mode.
+  2. After the failing tests, before any code that makes them pass.
+    - Done: 90 tests, 87 pass, 3 fail. Every old test passes; no line of an existing test was removed (git diff test/services/sessions.test.js shows only additions). The failures are the expected ones: test/services/suggest.test.js cannot load src/services/suggest.js yet, and two AC-33 tests fail because the plan is not saved yet. One new AC-33 test (empty plan adds no plan key) already passes, as a guard for step 2. All tests use a fake client or a fake fetch.
+  3. After suggest.js and the endpoint pass: I check with curl as owner and member, with no key, and the ex3 model checks.
+    - Done: with no GEMINI_API_KEY, after restarting the server: as Ana, suggest gave 200 with an empty plan and "Suggestion unavailable, write the plan yourself"; as Boris 403; without a cookie 401; for the closed group 404 "Group not found"; an empty title 400. The sessions count was 3 before and after, so a suggestion saves nothing. Scheduling with a plan gave 201 and psql showed the plan trimmed; "plan": 42 gave 400 "Plan must be text". npm test 108/108 (0 cancelled), services 100%, ex3 16/18 with all five model checks passing. grep shows Gemini only in src/services/suggest.js.
+  4. After the UI: I try "Suggest plan" in the browser with no key, then save a session with an edited plan and check the row in psql.
+    - Done. The supervisor approved Checkpoint 4 after the manual browser check of suggesting a plan without a key and scheduling with an edited plan. During that check the student supplied PostgreSQL verification from `SELECT title, plan FROM sessions ORDER BY id DESC LIMIT 1;`. The query returned one row titled "Graphs" with the following persisted plan.
+      1. Review graph representations and weighted graphs (10 min).
+      2. Explain Dijkstra's shortest path algorithm (15 min).
+      3. Solve a practical example together (20 min).
+      4. Discuss time complexity and common mistakes (10 min).
+      5. Summarize key concepts and answer questions (5 min).
+- Results per step:
+  - Steps 1, 2 and 4 (unit tests, service, route): src/services/suggest.js is the only file that names Gemini (key in the x-goog-api-key header), with AbortSignal.timeout(5000) and one catch returning the fallback; the prompt holds only title and notes; POST /api/groups/:id/sessions/suggest checks the owner before the model and saves nothing; scheduleSession accepts an optional plan (max 1000). Committed with the unit tests.
+  - Step 3 (HTTP tests). The eight tests in `test/http/suggest.test.js` cover scheduling after the no-key fallback, access refusals, group lookup, invalid input, suggestions leaving sessions unchanged, and saving or rejecting an edited plan.
+  - Step 5 (UI). In `views/group.html` and `public/group.js`, the owner can request a suggestion using the title and notes. The form shows progress, keeps a draft on fallback and asks before replacing it. Scheduling sends the edited plan and omits the notes.
+  - Step 6. Documented optional Gemini settings in `.env.example` and linked AC-5 and AC-29 through AC-33 to existing tests in `SPEC.md`. The supervisor retains the Spec vs result section.
+  - Final verification: npm test 119/119, with zero failures, cancellations or skips. Services have 100% line, branch and function coverage. Overall coverage is 99.10% lines, 95.54% branches and 96.63% functions. Both coverage gates passed. git diff --check passed. No existing tests were removed, renamed or weakened.
+  - Exercise 3: 17/18 checks passed. The remaining failure is acceptance criterion traceability for AC-6 and AC-7. Both require genuine implementation and tests outside Slice 4b. I did not allow the agent to rename unrelated tests or modify the checker to make it pass.
+  - Outstanding outside Slice 4b. AC-6 requires an empty list and "No study groups found for this course" for invalid or unknown course codes. AC-7 requires membership cancellation to free a place immediately for another registration. Both remain project-wide requirements without matching tests.
+- Delegated: Claude Code wrote the implementation plan, failing tests, model service, suggestion endpoint and session plan persistence. Work temporarily moved to OpenAI Codex during Slice 4b. Codex reviewed the HTTP tests and UI implementation, completed Step 6 documentation and verification, investigated the missing AC-6 and AC-7 traceability, and performed a final review against commit 2348a16. After my approval, it corrected the formatted plan length limit and the privacy hint, added three regression tests and reran the verification checks. I retained control over scope, checkpoint approval, commits and pushes.
+- Went wrong:
+  - Checkpoint 3: npm test showed 0 failures but 9 tests cancelled (cancelledByParent). The fake model in the AC-30 timeout test only waited for the abort signal, so Node saw nothing left to run and cancelled that test and the 8 after it in test/services/suggest.test.js. The agent changed only that fake to keep a timer open like a real request; no assertion changed. Lesson: "fail 0" is not enough, check that pass equals tests.
+  - My first curl run at checkpoint 3 hit the server I had started before the changes, so every suggest call gave 404 and the plan was ignored. I restarted npm start and ran the checks again; the two sessions the old server created were deleted as Ana (204).
+  - During Step 6, PostgreSQL was stopped. After I approved starting it, the sandbox still could not access the database or bind the required local HTTP ports. I approved running the verification commands outside the sandbox. The successful reruns passed all tests and both coverage gates.
+  - The final review found that five valid 200-character points could produce a formatted plan of 1,014 characters, exceeding the scheduling limit of 1,000. The original tests checked the limits separately and missed their interaction. I requested a correction and regression tests.
+  - The privacy hint incorrectly implied that the session title was not saved. I requested clearer wording distinguishing model inputs from saved session data.
+  - The structural checker still reports missing AC-6 and AC-7 test names. Investigation showed that these are genuine outstanding requirements, not merely missing labels. I kept the failure visible rather than artificially satisfying the checker.
+- Changed by hand:
+  - I ran the manual checkpoint checks using curl, the browser and psql.
+  - I restarted the application after discovering that my original curl requests were reaching an outdated server.
+  - I verified the no-key fallback and saved an edited plan for the session titled "Graphs", then checked the persisted plan in PostgreSQL.
+  - I reviewed the agent's reports, approved the necessary verification commands and decided how to resolve the two final review findings.
+  - I completed the Spec vs result section myself. I wrote no application code by hand.
+- Changed in review:
+  - Five 200-character points produced a 1,014-character plan after formatting. Suggestions now use the existing 1,000-character scheduling limit after adding bullets and line breaks. Longer plans trigger the usual fallback without truncation. Regression tests cover 1,000, 1,001 and 1,014 characters and a shorter valid plan.
+  - The privacy hint implied that the title was never saved. It now distinguishes what goes to the model from what scheduling saves and explains that notes are not stored separately.
+  - Successful model responses were tested with fakes. The student verified the no-key browser flow and the saved plan above. No live-provider browser verification was supplied.
+
 ## What the agent did that I did not ask for
 
 Slice 2 (joining a study group), read with `git diff dffe444 HEAD`:
@@ -172,3 +216,8 @@ Slice 3 (MCP tools):
 
 Slice 4a:
 - updated the seed line in AGENTS.md and mcp-server/README.md to mention sessions. Documentation only. Kept.
+
+Slice 4b:
+- The agent also changed `public/styles.css`. Textareas share input styling and resize vertically. The outlined secondary button and wrapping suggestion row leave room for muted status text without shifting the form.
+- Kept the CSS changes after review because they support the editable plan field, secondary action and suggestion status message.
+- No new dependencies, migrations, MCP tools, CI changes or coverage threshold changes were introduced. The actual .env was not modified. Spec vs result remained reserved for me.

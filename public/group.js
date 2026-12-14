@@ -1,5 +1,6 @@
 // Group screen: one group and its upcoming sessions, with loading, empty, error and success states.
 // The owner also gets a form to schedule a session and a Delete button per session; nobody else sees either.
+// The form can ask for a suggested plan from the title and notes; the owner edits it, and it is saved with the session.
 // The server decides who is the owner and enforces it: hiding the controls is only for the screen.
 (() => {
   const groupId = (window.location.pathname.match(/^\/groups\/(\d+)\/?$/) || [])[1];
@@ -22,7 +23,15 @@
   const titleInput = document.getElementById('session-title');
   const placeInput = document.getElementById('session-place');
   const startsAtInput = document.getElementById('session-starts-at');
+  const notesInput = document.getElementById('session-notes');
+  const planInput = document.getElementById('session-plan');
+  const suggestButton = document.getElementById('suggest-button');
+  const suggestStatus = document.getElementById('suggest-status');
   const placeholders = list.innerHTML;
+
+  const UNAVAILABLE = 'Suggestion unavailable, write the plan yourself';
+  // Counts suggestion requests, so an answer that arrives after the form was saved or asked again is ignored.
+  let suggestion = 0;
 
   // What the screen shows, from the last answer of the API plus what the owner did since.
   let sessions = [];
@@ -135,15 +144,83 @@
     fail('Could not delete this session right now. Please try again.');
   }
 
+  const showFormError = (text) => {
+    scheduleError.textContent = text;
+    scheduleError.hidden = false;
+  };
+
+  // Suggest plan: sends only the title and the notes. The plan field is filled only with a real suggestion;
+  // with the fallback it is left as it is, and the note says to write the plan yourself. Nothing is saved here.
+  suggestButton.addEventListener('click', async () => {
+    scheduleError.hidden = true;
+    scheduleDone.textContent = '';
+    if (titleInput.value.trim() === '') {
+      suggestStatus.textContent = 'Type a title first, then ask for a suggestion.';
+      titleInput.focus();
+      return;
+    }
+
+    const mine = ++suggestion;
+    suggestButton.disabled = true;
+    suggestButton.textContent = 'Suggesting…';
+    suggestButton.setAttribute('aria-busy', 'true');
+    suggestStatus.textContent = 'Asking for a suggestion. This can take a few seconds.';
+    const done = () => {
+      suggestButton.disabled = false;
+      suggestButton.textContent = 'Suggest plan';
+      suggestButton.removeAttribute('aria-busy');
+    };
+
+    let res;
+    try {
+      res = await fetch(`/api/groups/${groupId}/sessions/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ title: titleInput.value, notes: notesInput.value }),
+      });
+    } catch {
+      done();
+      if (mine !== suggestion) return;
+      suggestStatus.textContent = '';
+      showFormError('Could not reach the server. Try again, or write the plan yourself.');
+      return;
+    }
+    if (res.status === 401) {
+      window.location.assign('/login');
+      return;
+    }
+
+    const body = await jsonOf(res);
+    done();
+    if (mine !== suggestion) return; // the form was saved, or asked again, in the meantime
+
+    if (res.status === 200 && typeof body?.plan === 'string') {
+      if (body.plan === '') {
+        suggestStatus.textContent = typeof body.note === 'string' ? body.note : UNAVAILABLE;
+        return;
+      }
+      const current = planInput.value.trim();
+      if (current !== '' && current !== body.plan && !window.confirm('Replace the plan you wrote with the suggestion?')) {
+        suggestStatus.textContent = 'Kept your plan.';
+        return;
+      }
+      planInput.value = body.plan; // a form field's value is plain text, never parsed as HTML
+      suggestStatus.textContent = 'Suggested plan added below. Edit it as you like before saving.';
+      return;
+    }
+    suggestStatus.textContent = '';
+    // 400, 403 and 404 carry a sentence written for the user, e.g. "Only the group owner can do this".
+    if ([400, 403, 404].includes(res.status) && typeof body?.error === 'string') {
+      showFormError(body.error);
+      return;
+    }
+    showFormError('Could not get a suggestion right now. Write the plan yourself, or try again.');
+  });
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     scheduleError.hidden = true;
     scheduleDone.textContent = '';
-
-    const showFormError = (text) => {
-      scheduleError.textContent = text;
-      scheduleError.hidden = false;
-    };
 
     // The server checks the title, place and time too; this only catches a time the browser cannot read.
     const start = new Date(startsAtInput.value);
@@ -167,7 +244,10 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         // The local time from the picker, sent as an ISO string with its offset (UTC, "Z").
-        body: JSON.stringify({ title: titleInput.value, place: placeInput.value, startsAt: start.toISOString() }),
+        // The plan as the owner left it; the notes are only for the suggestion and are not sent.
+        body: JSON.stringify({
+          title: titleInput.value, place: placeInput.value, startsAt: start.toISOString(), plan: planInput.value,
+        }),
       });
     } catch {
       done();
@@ -184,7 +264,9 @@
     if (res.status === 201 && body?.session) {
       sessions.push(body.session);
       renderSessions();
-      form.reset();
+      form.reset(); // also empties the notes and the plan
+      suggestion += 1; // a suggestion still on its way no longer belongs to this form
+      suggestStatus.textContent = '';
       startsAtInput.min = localNow();
       scheduleDone.textContent = `${body.message}: ${body.session.title}, ${whenText(body.session.startsAt)}.`;
       return;

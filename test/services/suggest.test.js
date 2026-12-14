@@ -88,6 +88,19 @@ test('AC-29 exactly five points, and a point of exactly 200 characters, are acce
   assert.deepEqual(await suggestPlan(deps, ask()), { plan: `- ${long}\n- b\n- c\n- d\n- e`, note: null });
 });
 
+test('AC-29 a formatted plan of exactly 1000 characters is returned intact', async () => {
+  const points = [200, 200, 200, 200, 186].map((size) => 'x'.repeat(size));
+  const plan = points.map((point) => `- ${point}`).join('\n');
+  assert.equal(plan.length, 1000);
+  const { deps } = fakeDeps({ client: fakeClient(points.join('\n')) });
+  assert.deepEqual(await suggestPlan(deps, ask()), { plan, note: null });
+});
+
+test('AC-29 a shorter suggestion keeps its original points after formatting', async () => {
+  const { deps } = fakeDeps({ client: fakeClient('1. Review graphs\n2. Solve a problem') });
+  assert.deepEqual(await suggestPlan(deps, ask()), { plan: '- Review graphs\n- Solve a problem', note: null });
+});
+
 test('AC-29 only the title and the notes are sent: nothing about the group, its owner or any member', async () => {
   const { deps, client } = fakeDeps();
   await suggestPlan(deps, ask({ title: '  Graphs  ', notes: '  Shortest paths  ' }));
@@ -228,6 +241,14 @@ test('AC-31 an answer with six points is discarded: empty plan with the note', a
 test('AC-31 an answer with one point over 200 characters is discarded: empty plan with the note', async () => {
   const { deps } = fakeDeps({ client: fakeClient(`- short\n- ${'x'.repeat(201)}`) });
   assert.deepEqual(await suggestPlan(deps, ask()), FALLBACK);
+});
+
+test('AC-31 a formatted plan over 1000 characters falls back even when each point fits', async () => {
+  for (const lastSize of [187, 200]) {
+    const points = [200, 200, 200, 200, lastSize].map((size) => 'x'.repeat(size));
+    const { deps } = fakeDeps({ client: fakeClient(points.join('\n')) });
+    assert.deepEqual(await suggestPlan(deps, ask()), FALLBACK, `last point has ${lastSize} characters`);
+  }
 });
 
 // AC-32: only the owner may ask, and the model is never called for anyone else
